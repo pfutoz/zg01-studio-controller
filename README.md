@@ -34,6 +34,30 @@
 
 ---
 
+## スクリーンショット
+
+### 1. Mixer & Routing（ストリームミキサー＆20HzリアルタイムVUメーター）
+![Mixer & Routing](docs/screenshots/01-mixer.png)
+
+### 2. Playback DSP（Windows再生音向け Monitor 4-Band EQ & Game 10-Band EQ）
+![Playback DSP](docs/screenshots/02-playback-dsp.png)
+
+### 3. Mic DSP Studio（4-Band パラメトリックEQ ＆ Gate / Comp / Limiter 全パラメータ解放）
+![Mic DSP Studio](docs/screenshots/03-mic-dsp.png)
+
+<details>
+<summary>その他の画面を見る（Voice FX / Presets &amp; Inspector）</summary>
+
+#### 4. Voice FX（ボイスチェンジャー・ラジオ・リバーブ・エコー・ビーパー）
+![Voice FX](docs/screenshots/04-voice-fx.png)
+
+#### 5. Presets &amp; Inspector（プリセット管理・公式 .zgpreset 読込・全375パラメータ検索）
+![Presets & Inspector](docs/screenshots/05-presets.png)
+
+</details>
+
+---
+
 ## 動作要件
 
 * **OS**: Windows 10 / Windows 11 (64-bit)
