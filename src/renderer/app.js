@@ -1,0 +1,957 @@
+'use strict';
+
+// ZG01 Studio Controller レンダラーメインロジック
+// 各タブのUI構築、双方向パラメータ同期、リアルタイム20Hz VUメーター描画、プリセット管理を担当
+
+(async function () {
+  // Main プロセスから全375パラメータ定義・現在値・接続状態を取得
+  const init = await window.zg01.getInitData();
+  const controls = init.controls;
+  const controlMap = new Map(controls.map((c) => [c.address, c]));
+  const values = { ...init.values };
+
+  // EQバンドごとの識別カラー（4バンド用／10バンド用）
+  const BAND_COLORS_4 = ['#38bdf8', '#34d399', '#f59e0b', '#f472b6'];
+  const BAND_COLORS_10 = [
+    '#38bdf8', '#22d3ee', '#2dd4bf', '#34d399', '#a3e635',
+    '#facc15', '#fb923c', '#f87171', '#f472b6', '#a78bfa',
+  ];
+
+  // 同一アドレスに紐づく複数UI部品を双方向同期するためのバインディング管理
+  const bindings = new Map(); // address -> Array<fn(val)>
+  function bindAddress(address, updater) {
+    if (!bindings.has(address)) bindings.set(address, []);
+    bindings.get(address).push(updater);
+    if (values[address] !== undefined) updater(values[address]);
+  }
+
+  let micEqCanvas = null;
+  let monEqCanvas = null;
+  let gameEqCanvas = null;
+
+  /** ローカル値を更新し、紐づく全UI部品およびEQグラフを再描画する */
+  function notifyBindings(address, val) {
+    values[address] = val;
+    const list = bindings.get(address);
+    if (list) list.forEach((fn) => fn(val));
+    if ((address >= 288 && address <= 307) || address === 17) refreshMicEqCanvas();
+    if ((address >= 348 && address <= 367) || address === 238) refreshMonEqCanvas();
+    if ((address >= 308 && address <= 347) || address === 213 || address === 157) refreshGameEqCanvas();
+  }
+
+  /** パラメータをUIに反映しつつ、IPC経由で ZG01 実機へリアルタイム送信する */
+  async function writeParam(address, userValue) {
+    notifyBindings(address, userValue);
+    await window.zg01.setParam(address, userValue);
+  }
+
+  /** 画面右下に一時的なトースト通知を表示する */
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.add('hidden'), 2600);
+  }
+
+  /** パラメータの単位（dB / Hz / Q / ON・OFF）に合わせて表示文字列を整形する */
+  function formatVal(ctrl, val) {
+    if (!ctrl) return String(val);
+    if (ctrl.type === 'boolean') return val ? 'ON' : 'OFF';
+    if (ctrl.conv === 'gain') return `${val > 0 ? '+' : ''}${(val / 10).toFixed(1)} dB`;
+    if (ctrl.conv === 'freq') return val >= 1000 ? `${(val / 1000).toFixed(2)} kHz` : `${val} Hz`;
+    if (ctrl.conv === 'q') return `Q ${(val / 100).toFixed(2)}`;
+    return String(val);
+  }
+
+  // ---- ヘッダー・接続ステータス管理 ----
+  function updateStatus(s) {
+    const dot = document.getElementById('conn-dot');
+    const txt = document.getElementById('conn-text');
+    if (s && s.connected) {
+      dot.classList.add('online');
+      const name = s.deviceInfo?.name || 'Yamaha ZG01';
+      txt.textContent = `Connected: ${name} (USB Bulk)`;
+    } else {
+      dot.classList.remove('online');
+      txt.textContent = s?.error || 'Disconnected — Connect Yamaha ZG01';
+    }
+  }
+  updateStatus(init.status);
+  window.zg01.onStatus(updateStatus);
+
+  window.zg01.onStateUpdated((updates) => {
+    for (const [addrStr, val] of Object.entries(updates)) {
+      notifyBindings(Number(addrStr), val);
+    }
+    showToast(`Synced ${Object.keys(updates).length} parameters from ZG01`);
+  });
+
+  // Check official Yamaha ZG Controller
+  async function checkOfficialApp() {
+    const res = await window.zg01.checkOfficialApp();
+    const banner = document.getElementById('official-app-banner');
+    banner.classList.toggle('hidden', !res.running);
+  }
+  checkOfficialApp();
+  document.getElementById('btn-recheck-official').addEventListener('click', async () => {
+    await checkOfficialApp();
+    await window.zg01.connect();
+  });
+
+  // Tab switching
+  document.querySelectorAll('#main-tabs .tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#main-tabs .tab').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(`view-${btn.dataset.tab}`).classList.add('active');
+      if (btn.dataset.tab === 'mic-dsp' && micEqCanvas) setTimeout(() => micEqCanvas.resize(), 20);
+      if (btn.dataset.tab === 'playback') {
+        setTimeout(() => {
+          if (monEqCanvas) monEqCanvas.resize();
+          if (gameEqCanvas) gameEqCanvas.resize();
+        }, 20);
+      }
+    });
+  });
+
+  // Topbar buttons
+  function bindToggleButton(el, address) {
+    el.addEventListener('click', () => {
+      const next = values[address] ? 0 : 1;
+      writeParam(address, next);
+    });
+    bindAddress(address, (v) => el.classList.toggle('active', Boolean(v)));
+  }
+
+  bindToggleButton(document.getElementById('btn-mic-mute'), 1);
+  bindToggleButton(document.getElementById('btn-p48v'), 0);
+
+  document.getElementById('btn-state-read').addEventListener('click', async () => {
+    await window.zg01.requestStateRead();
+    showToast('Requested MIC state sync from ZG01');
+  });
+  document.getElementById('btn-save').addEventListener('click', async () => {
+    const r = await window.zg01.saveToDevice();
+    showToast(r.ok ? 'Saved current settings to ZG01 memory!' : 'Save failed (not connected)');
+  });
+  document.getElementById('btn-reset').addEventListener('click', async () => {
+    const r = await window.zg01.resetDevice();
+    showToast(r.ok ? 'Reloaded persisted settings from ZG01' : 'Reset failed');
+  });
+  document.getElementById('btn-reconnect').addEventListener('click', async () => {
+    const r = await window.zg01.connect();
+    await checkOfficialApp();
+    showToast(r.ok ? 'Reconnected to Yamaha ZG01' : 'ZG01 not found');
+  });
+
+  // Bind all inline checkboxes with data-addr
+  document.querySelectorAll('input[type="checkbox"][data-addr]').forEach((cb) => {
+    const addr = Number(cb.dataset.addr);
+    cb.addEventListener('change', () => writeParam(addr, cb.checked ? 1 : 0));
+    bindAddress(addr, (v) => { cb.checked = Boolean(v); });
+  });
+
+  // Bind signal chain nodes
+  document.querySelectorAll('.chain-node.toggleable[data-addr]').forEach((btn) => {
+    bindToggleButton(btn, Number(btn.dataset.addr));
+  });
+
+  // 汎用：水平スライダー行を生成（ダブルクリックでデフォルト値へリセット）
+  function createSliderRow(label, address, customFmt) {
+    const ctrl = controlMap.get(address);
+    const min = ctrl ? ctrl.min : 0;
+    const max = ctrl ? ctrl.max : 100;
+    const defVal = ctrl ? (ctrl.conv === 'gain' ? 0 : ctrl.def) : 0;
+
+    const row = document.createElement('div');
+    row.className = 'param-row';
+    const head = document.createElement('div');
+    head.className = 'param-row-head';
+    const lbl = document.createElement('span');
+    lbl.className = 'param-label';
+    lbl.textContent = label;
+    const valEl = document.createElement('span');
+    valEl.className = 'param-val';
+
+    head.append(lbl, valEl);
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.className = 'h-slider';
+    input.min = min;
+    input.max = max;
+    input.step = 1;
+
+    input.addEventListener('input', () => writeParam(address, Number(input.value)));
+    input.addEventListener('dblclick', () => writeParam(address, defVal));
+
+    bindAddress(address, (v) => {
+      input.value = v;
+      valEl.textContent = customFmt ? customFmt(v) : formatVal(ctrl, v);
+    });
+
+    row.append(head, input);
+    return row;
+  }
+
+  // =========================================================================
+  // TAB 1: MIXER & ROUTING
+  // =========================================================================
+  const streamStrips = [
+    { id: 'mic', title: 'MIC', sub: 'Stream Send', levelAddr: 271, muteAddr: 274, fxAddr: null, meterIdx: [0, 1] },
+    { id: 'voice', title: 'VOICE', sub: 'Chat / Discord', levelAddr: 270, muteAddr: 273, fxAddr: 277, meterIdx: [2, 3] },
+    { id: 'game', title: 'GAME', sub: 'PC / HDMI Game', levelAddr: 269, muteAddr: 272, fxAddr: 276, meterIdx: [4, 5] },
+    { id: 'out', title: 'STREAM OUT', sub: 'Master Bus', levelAddr: null, muteAddr: 275, fxAddr: null, meterIdx: [6, 7] },
+  ];
+
+  const meterDom = {}; // key -> { fill, peak }
+  const faderBank = document.getElementById('stream-fader-bank');
+
+  for (const s of streamStrips) {
+    const strip = document.createElement('div');
+    strip.className = 'channel-strip';
+
+    const title = document.createElement('div');
+    title.className = 'strip-title';
+    title.textContent = s.title;
+    const sub = document.createElement('div');
+    sub.className = 'strip-sub';
+    sub.textContent = s.sub;
+
+    const body = document.createElement('div');
+    body.className = 'strip-body';
+
+    const valLabel = document.createElement('div');
+    valLabel.className = 'strip-val';
+    valLabel.textContent = s.levelAddr ? '0' : 'MASTER';
+
+    if (s.levelAddr !== null) {
+      const fWrap = document.createElement('div');
+      fWrap.className = 'v-fader-wrap';
+      const fader = document.createElement('input');
+      fader.type = 'range';
+      fader.className = 'v-fader';
+      fader.min = 0;
+      fader.max = 127;
+      fader.addEventListener('input', () => writeParam(s.levelAddr, Number(fader.value)));
+      fader.addEventListener('dblclick', () => writeParam(s.levelAddr, 103));
+      bindAddress(s.levelAddr, (v) => {
+        fader.value = v;
+        valLabel.textContent = `${Math.round((v / 127) * 100)}% (${v})`;
+      });
+      fWrap.appendChild(fader);
+      body.appendChild(fWrap);
+    }
+
+    // Stereo vertical VU meters
+    const metersWrap = document.createElement('div');
+    metersWrap.className = 'v-meters';
+    ['L', 'R'].forEach((ch, idx) => {
+      const track = document.createElement('div');
+      track.className = 'v-meter-track';
+      const fill = document.createElement('div');
+      fill.className = 'v-meter-fill';
+      const peak = document.createElement('div');
+      peak.className = 'v-meter-peak';
+      track.append(fill, peak);
+      metersWrap.appendChild(track);
+      meterDom[`stream_${s.meterIdx[idx]}`] = { fill, peak, vertical: true };
+    });
+    body.appendChild(metersWrap);
+
+    const btns = document.createElement('div');
+    btns.className = 'strip-btns';
+    if (s.muteAddr !== null) {
+      const mBtn = document.createElement('button');
+      mBtn.className = 'strip-btn mute';
+      mBtn.textContent = 'MUTE';
+      bindToggleButton(mBtn, s.muteAddr);
+      btns.appendChild(mBtn);
+    }
+    if (s.fxAddr !== null) {
+      const fxBtn = document.createElement('button');
+      fxBtn.className = 'strip-btn fx';
+      fxBtn.textContent = 'FX';
+      bindToggleButton(fxBtn, s.fxAddr);
+      btns.appendChild(fxBtn);
+    }
+
+    strip.append(title, sub, body, valLabel, btns);
+    faderBank.appendChild(strip);
+  }
+
+  // Monitor & Routing Side Panel
+  const monPanel = document.getElementById('monitor-routing-panel');
+  monPanel.append(
+    createSliderRow('Headphone Monitor Vol', 233, (v) => `${Math.round((v / 127) * 100)}%`),
+    createSliderRow('Speaker Monitor Vol', 234, (v) => `${Math.round((v / 127) * 100)}%`),
+    createSliderRow('Monitor Voice Mix', 235, (v) => `${Math.round((v / 127) * 100)}%`),
+    createSliderRow('Monitor Game Mix', 236, (v) => `${Math.round((v / 127) * 100)}%`),
+  );
+
+  const tGrid = document.createElement('div');
+  tGrid.className = 'toggle-grid';
+  const routingToggles = [
+    { label: 'Monitor: SP / HP', addr: 232 },
+    { label: 'Monitor EQ', addr: 238 },
+    { label: 'HDMI Input 2', addr: 258 },
+    { label: 'HDMI Mute', addr: 259 },
+    { label: 'To PC Voice Mute', addr: 373 },
+    { label: 'To PC Stream Mute', addr: 374 },
+    { label: 'LED High Bright', addr: 260 },
+  ];
+  for (const rt of routingToggles) {
+    const b = document.createElement('button');
+    b.className = 'toggle-btn';
+    b.textContent = rt.label;
+    bindToggleButton(b, rt.addr);
+    tGrid.appendChild(b);
+  }
+  monPanel.appendChild(tGrid);
+
+  // Bus Horizontal Meters
+  const busMetersEl = document.getElementById('bus-meters');
+  const busList = [
+    { key: 'micIn', label: 'MIC IN' },
+    { key: 'micOut', label: 'MIC OUT' },
+    { key: 'pcIn', label: 'PC IN' },
+    { key: 'hdmiIn', label: 'HDMI IN' },
+    { key: 'gameMix', label: 'GAME MIX' },
+  ];
+  for (const bm of busList) {
+    const wrap = document.createElement('div');
+    wrap.className = 'mini-meter-wrap';
+    const lbl = document.createElement('span');
+    lbl.textContent = bm.label;
+    const track = document.createElement('div');
+    track.className = 'h-meter';
+    const fill = document.createElement('div');
+    fill.className = 'h-meter-fill';
+    track.appendChild(fill);
+    const valEl = document.createElement('span');
+    valEl.className = 'mono-val';
+    valEl.textContent = '-∞ dB';
+    wrap.append(lbl, track, valEl);
+    busMetersEl.appendChild(wrap);
+    meterDom[bm.key] = { fill, valEl, vertical: false };
+  }
+
+  // =========================================================================
+  // TAB 2: MIC DSP STUDIO
+  // =========================================================================
+  const micEqBandDefs = [
+    { name: 'Band 1 (Low)', onf: 288, gain: 296, freq: 300, q: 304, shape: 292, shelfType: 'lowshelf', color: BAND_COLORS_4[0] },
+    { name: 'Band 2 (Low-Mid)', onf: 289, gain: 297, freq: 301, q: 305, shape: null, shelfType: 'peaking', color: BAND_COLORS_4[1] },
+    { name: 'Band 3 (High-Mid)', onf: 290, gain: 298, freq: 302, q: 306, shape: null, shelfType: 'peaking', color: BAND_COLORS_4[2] },
+    { name: 'Band 4 (High)', onf: 291, gain: 299, freq: 303, q: 307, shape: 295, shelfType: 'highshelf', color: BAND_COLORS_4[3] },
+  ];
+
+  function getMicEqBandsState() {
+    return micEqBandDefs.map((b) => {
+      const fCtrl = controlMap.get(b.freq);
+      const isShelf = b.shape !== null && Boolean(values[b.shape]);
+      return {
+        enabled: Boolean(values[b.onf] ?? 1),
+        type: isShelf ? b.shelfType : 'peaking',
+        freq: values[b.freq] ?? 1000,
+        gainDb: (values[b.gain] ?? 0) / 10,
+        q: (values[b.q] ?? 100) / 100,
+        minFreq: fCtrl?.min || 20,
+        maxFreq: fCtrl?.max || 20000,
+        color: b.color,
+      };
+    });
+  }
+
+  function refreshMicEqCanvas() {
+    if (!micEqCanvas) return;
+    micEqCanvas.setEnabled(Boolean(values[17]));
+    micEqCanvas.setBands(getMicEqBandsState());
+  }
+
+  micEqCanvas = new ParametricEqCanvas(document.getElementById('mic-eq-canvas'), {
+    bands: getMicEqBandsState(),
+    onChange: (idx, { freq, gainDb, q }) => {
+      const b = micEqBandDefs[idx];
+      writeParam(b.freq, Math.round(freq));
+      writeParam(b.gain, Math.round(gainDb * 10));
+      writeParam(b.q, Math.round(q * 100));
+    },
+  });
+  refreshMicEqCanvas();
+
+  // Mic EQ Band Cards
+  const micEqBandsEl = document.getElementById('mic-eq-bands');
+  micEqBandDefs.forEach((b) => {
+    const card = document.createElement('div');
+    card.className = 'eq-band-card';
+    const title = document.createElement('div');
+    title.className = 'eq-band-title';
+    title.innerHTML = `<span><span class="band-dot" style="background:${b.color}"></span>${b.name}</span>`;
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.addEventListener('change', () => writeParam(b.onf, cb.checked ? 1 : 0));
+    bindAddress(b.onf, (v) => { cb.checked = Boolean(v); });
+    title.appendChild(cb);
+
+    card.append(
+      title,
+      createSliderRow('Frequency', b.freq),
+      createSliderRow('Gain', b.gain),
+      createSliderRow('Q Width', b.q),
+    );
+    micEqBandsEl.appendChild(card);
+  });
+
+  document.getElementById('btn-mic-eq-flat').addEventListener('click', async () => {
+    const batch = micEqBandDefs.map((b) => ({ address: b.gain, userValue: 0 }));
+    await window.zg01.setParamsBatch(batch);
+    batch.forEach((x) => notifyBindings(x.address, 0));
+    showToast('Mic EQ flattened to 0.0 dB');
+  });
+
+  // Helper to build a Dynamics / FX card
+  function buildParamCard(containerId, title, badgeText, switchAddr, mainSliders, subSliders) {
+    const el = document.getElementById(containerId);
+    const hdr = document.createElement('div');
+    hdr.className = 'panel-header';
+    hdr.innerHTML = `<h2>${title} ${badgeText ? `<span class="badge">${badgeText}</span>` : ''}</h2>`;
+    if (switchAddr !== null) {
+      const lbl = document.createElement('label');
+      lbl.className = 'inline-switch';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.addEventListener('change', () => writeParam(switchAddr, cb.checked ? 1 : 0));
+      bindAddress(switchAddr, (v) => { cb.checked = Boolean(v); });
+      const sp = document.createElement('span');
+      sp.textContent = 'Enable';
+      lbl.append(cb, sp);
+      hdr.appendChild(lbl);
+    }
+    el.appendChild(hdr);
+
+    for (const s of mainSliders) {
+      el.appendChild(createSliderRow(s.label, s.addr, s.fmt));
+    }
+    if (subSliders && subSliders.length > 0) {
+      const grid = document.createElement('div');
+      grid.className = 'dyn-sub-grid';
+      for (const s of subSliders) {
+        grid.appendChild(createSliderRow(s.label, s.addr, s.fmt));
+      }
+      el.appendChild(grid);
+    }
+  }
+
+  buildParamCard(
+    'card-gate', 'NOISE GATE', 'FULL DSP', 2,
+    [{ label: 'Simple Level', addr: 3, fmt: (v) => `${v}%` }],
+    [
+      { label: 'Threshold', addr: 4 },
+      { label: 'Range', addr: 5 },
+      { label: 'Attack', addr: 6 },
+      { label: 'Hold', addr: 7 },
+      { label: 'Decay', addr: 8 },
+    ]
+  );
+
+  buildParamCard(
+    'card-comp', 'COMPRESSOR', 'FULL DSP', 9,
+    [{ label: 'Simple Level', addr: 10, fmt: (v) => `${v}%` }],
+    [
+      { label: 'Threshold', addr: 11 },
+      { label: 'Ratio', addr: 12 },
+      { label: 'Attack', addr: 13 },
+      { label: 'Release', addr: 14 },
+      { label: 'Knee (0-2)', addr: 15, fmt: (v) => ['Hard', 'Med', 'Soft'][v] || String(v) },
+      { label: 'Out Gain', addr: 16 },
+    ]
+  );
+
+  buildParamCard(
+    'card-limiter', 'LIMITER', 'FULL DSP', 33,
+    [{ label: 'Simple Level', addr: 34, fmt: (v) => `${v}%` }],
+    [
+      { label: 'Threshold', addr: 35 },
+      { label: 'Attack', addr: 36 },
+      { label: 'Release', addr: 37 },
+      { label: 'Knee (0-2)', addr: 38, fmt: (v) => ['Hard', 'Med', 'Soft'][v] || String(v) },
+      { label: 'Out Gain', addr: 39 },
+    ]
+  );
+
+  // =========================================================================
+  // TAB 2: PLAYBACK / MONITOR DSP (Monitor 4-Band EQ + Game 10-Band EQ + 3D + De-Esser)
+  // =========================================================================
+  const monEqBandDefs = [
+    { name: 'Band 1 (Low)', onf: 348, gain: 356, freq: 360, q: 364, shape: 352, shelfType: 'lowshelf', color: BAND_COLORS_4[0] },
+    { name: 'Band 2 (Low-Mid)', onf: 349, gain: 357, freq: 361, q: 365, shape: null, shelfType: 'peaking', color: BAND_COLORS_4[1] },
+    { name: 'Band 3 (High-Mid)', onf: 350, gain: 358, freq: 362, q: 366, shape: null, shelfType: 'peaking', color: BAND_COLORS_4[2] },
+    { name: 'Band 4 (High)', onf: 351, gain: 359, freq: 363, q: 367, shape: 355, shelfType: 'highshelf', color: BAND_COLORS_4[3] },
+  ];
+
+  function getMonEqBandsState() {
+    return monEqBandDefs.map((b) => {
+      const fCtrl = controlMap.get(b.freq);
+      const isShelf = b.shape !== null && Boolean(values[b.shape]);
+      return {
+        enabled: Boolean(values[b.onf] ?? 1),
+        type: isShelf ? b.shelfType : 'peaking',
+        freq: values[b.freq] ?? 1000,
+        gainDb: (values[b.gain] ?? 0) / 10,
+        q: (values[b.q] ?? 100) / 100,
+        minFreq: fCtrl?.min || 20,
+        maxFreq: fCtrl?.max || 20000,
+        color: b.color,
+      };
+    });
+  }
+
+  function refreshMonEqCanvas() {
+    if (!monEqCanvas) return;
+    monEqCanvas.setEnabled(Boolean(values[238]));
+    monEqCanvas.setBands(getMonEqBandsState());
+  }
+
+  monEqCanvas = new ParametricEqCanvas(document.getElementById('mon-eq-canvas'), {
+    bands: getMonEqBandsState(),
+    onChange: (idx, { freq, gainDb, q }) => {
+      const b = monEqBandDefs[idx];
+      writeParam(b.freq, Math.round(freq));
+      writeParam(b.gain, Math.round(gainDb * 10));
+      writeParam(b.q, Math.round(q * 100));
+    },
+  });
+  refreshMonEqCanvas();
+
+  const monEqBandsEl = document.getElementById('mon-eq-bands');
+  monEqBandDefs.forEach((b) => {
+    const card = document.createElement('div');
+    card.className = 'eq-band-card';
+    const title = document.createElement('div');
+    title.className = 'eq-band-title';
+    title.innerHTML = `<span><span class="band-dot" style="background:${b.color}"></span>${b.name}</span>`;
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.addEventListener('change', () => writeParam(b.onf, cb.checked ? 1 : 0));
+    bindAddress(b.onf, (v) => { cb.checked = Boolean(v); });
+    title.appendChild(cb);
+
+    card.append(
+      title,
+      createSliderRow('Frequency', b.freq),
+      createSliderRow('Gain', b.gain),
+      createSliderRow('Q Width', b.q),
+    );
+    monEqBandsEl.appendChild(card);
+  });
+
+  document.getElementById('btn-mon-eq-flat').addEventListener('click', async () => {
+    const batch = monEqBandDefs.map((b) => ({ address: b.gain, userValue: 0 }));
+    await window.zg01.setParamsBatch(batch);
+    batch.forEach((x) => notifyBindings(x.address, 0));
+    showToast('Monitor EQ flattened to 0.0 dB');
+  });
+
+  buildParamCard(
+    'card-binaural-game', '3D BINAURAL & SPATIAL REVERB', 'GAME / PLAYBACK', 137,
+    [{ label: '3D Reverb Level', addr: 140 }],
+    [
+      { label: 'Reverb Type (0-4)', addr: 139 },
+      { label: 'Reverb Time', addr: 143 },
+      { label: 'Init Delay', addr: 144 },
+      { label: 'Diffusion', addr: 147 },
+      { label: 'Early Room Size', addr: 151 },
+      { label: 'Early Feedback', addr: 154 },
+    ]
+  );
+
+  buildParamCard(
+    'card-game-deesser', 'GAME DE-ESSER (MID / SIDE)', 'HARSHNESS CONTROL', 159,
+    [{ label: 'Game FX Preset Type', addr: 158 }],
+    [
+      { label: 'Mid Threshold', addr: 162 },
+      { label: 'Mid Ratio', addr: 163 },
+      { label: 'Mid Attack', addr: 164 },
+      { label: 'Mid Release', addr: 165 },
+      { label: 'Side Threshold', addr: 170 },
+      { label: 'Side Ratio', addr: 171 },
+    ]
+  );
+
+  // =========================================================================
+  // TAB 3: VOICE & GAME FX (10-Band Game EQ + Voice Effects)
+  // =========================================================================
+  const gameEqBandDefs = [];
+  for (let i = 0; i < 10; i++) {
+    gameEqBandDefs.push({
+      idx: i,
+      onf: 308 + i,
+      gain: 318 + i,
+      freq: 328 + i,
+      q: 338 + i,
+      color: BAND_COLORS_10[i],
+    });
+  }
+
+  function getGameEqBandsState() {
+    return gameEqBandDefs.map((b) => {
+      const fCtrl = controlMap.get(b.freq);
+      return {
+        enabled: Boolean(values[b.onf] ?? 1),
+        type: 'peaking',
+        freq: values[b.freq] ?? 1000,
+        gainDb: (values[b.gain] ?? 0) / 10,
+        q: (values[b.q] ?? 100) / 100,
+        minFreq: fCtrl?.min || 20,
+        maxFreq: fCtrl?.max || 20000,
+        color: b.color,
+      };
+    });
+  }
+
+  function refreshGameEqCanvas() {
+    if (!gameEqCanvas) return;
+    gameEqCanvas.setEnabled(Boolean(values[213]));
+    gameEqCanvas.setBands(getGameEqBandsState());
+  }
+
+  gameEqCanvas = new ParametricEqCanvas(document.getElementById('game-eq-canvas'), {
+    bands: getGameEqBandsState(),
+    onChange: (idx, { freq, gainDb, q }) => {
+      const b = gameEqBandDefs[idx];
+      writeParam(b.freq, Math.round(freq));
+      writeParam(b.gain, Math.round(gainDb * 10));
+      writeParam(b.q, Math.round(q * 100));
+    },
+  });
+  refreshGameEqCanvas();
+
+  const gameEqStrip = document.getElementById('game-eq-bands');
+  gameEqBandDefs.forEach((b) => {
+    const col = document.createElement('div');
+    col.className = 'game-eq-col';
+    const fLbl = document.createElement('div');
+    fLbl.style.color = b.color;
+    fLbl.style.fontWeight = '700';
+
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = -180;
+    slider.max = 180;
+    slider.addEventListener('input', () => writeParam(b.gain, Number(slider.value)));
+    slider.addEventListener('dblclick', () => writeParam(b.gain, 0));
+
+    const gLbl = document.createElement('div');
+    gLbl.className = 'mono-val';
+
+    bindAddress(b.freq, (v) => {
+      fLbl.textContent = v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${v}`;
+    });
+    bindAddress(b.gain, (v) => {
+      slider.value = v;
+      gLbl.textContent = `${v > 0 ? '+' : ''}${(v / 10).toFixed(1)}`;
+    });
+
+    col.append(fLbl, slider, gLbl);
+    gameEqStrip.appendChild(col);
+  });
+
+  document.getElementById('btn-game-eq-flat').addEventListener('click', async () => {
+    const batch = gameEqBandDefs.map((b) => ({ address: b.gain, userValue: 0 }));
+    await window.zg01.setParamsBatch(batch);
+    batch.forEach((x) => notifyBindings(x.address, 0));
+    showToast('Game 10-Band EQ flattened to 0.0 dB');
+  });
+
+  buildParamCard(
+    'card-voice-trans', 'VOICE TRANSFORMER', 'PITCH / HARMONY', 47,
+    [{ label: 'Mode (0: Harmony / 1: Pitch)', addr: 48, fmt: (v) => v ? 'Pitch' : 'Harmony' }],
+    [
+      { label: 'Harmony Transpose', addr: 49 },
+      { label: 'Harmony Formant', addr: 50 },
+      { label: 'Harmony Level', addr: 51 },
+      { label: 'Pitch 1', addr: 53 },
+      { label: 'Pitch 1 Level', addr: 55 },
+      { label: 'Harmony Out dB', addr: 284 },
+    ]
+  );
+
+  buildParamCard(
+    'card-voice-fx', 'VOICE FX (RADIO / TREMOLO)', 'DSP FX', 59,
+    [{ label: 'FX Type (0: Radio / 1: Tremolo)', addr: 60, fmt: (v) => v ? 'Tremolo' : 'Radio' }],
+    [
+      { label: 'Radio Cutoff', addr: 61 },
+      { label: 'Radio Drive', addr: 62 },
+      { label: 'Radio LPF', addr: 63 },
+      { label: 'Tremolo Speed', addr: 64 },
+      { label: 'Tremolo Depth', addr: 65 },
+      { label: 'Radio Out dB', addr: 286 },
+    ]
+  );
+
+  buildParamCard(
+    'card-voice-rev', 'VOICE REVERB', 'DSP REVERB', 66,
+    [{ label: 'Reverb Wet', addr: 67 }],
+    [
+      { label: 'Reverb Type (0-4)', addr: 68 },
+      { label: 'Reverb Time', addr: 69 },
+      { label: 'Init Delay', addr: 70 },
+    ]
+  );
+
+  // Find Echo / Beeper / Binaural switches from controlMap dynamically
+  const findAddr = (devName) => controls.find((c) => c.device_name === devName)?.address ?? null;
+  const seOnf = findAddr('se_onf');
+  const echOn = findAddr('ech_on');
+  const binaG = findAddr('bina_g_onf');
+  const binaV = findAddr('bina_v_onf');
+
+  const spatialSubs = [];
+  if (findAddr('se_level') !== null) spatialSubs.push({ label: 'Beeper Level', addr: findAddr('se_level') });
+  if (findAddr('se_freq') !== null) spatialSubs.push({ label: 'Beeper Freq', addr: findAddr('se_freq') });
+  if (findAddr('ech_time') !== null) spatialSubs.push({ label: 'Echo Time', addr: findAddr('ech_time') });
+  if (findAddr('ech_feed') !== null) spatialSubs.push({ label: 'Echo Feedback', addr: findAddr('ech_feed') });
+
+  buildParamCard('card-game-spatial', 'ECHO / BEEPER / 3D SPATIAL', 'EXTRA DSP', echOn, [], spatialSubs);
+  const spCard = document.getElementById('card-game-spatial');
+  const spToggles = document.createElement('div');
+  spToggles.className = 'toggle-grid';
+  [
+    { label: 'Beeper (SE) ON', addr: seOnf },
+    { label: '3D Game Binaural', addr: binaG },
+    { label: '3D Voice Binaural', addr: binaV },
+  ].forEach((t) => {
+    if (t.addr === null) return;
+    const b = document.createElement('button');
+    b.className = 'toggle-btn';
+    b.textContent = t.label;
+    bindToggleButton(b, t.addr);
+    spToggles.appendChild(b);
+  });
+  spCard.appendChild(spToggles);
+
+  // =========================================================================
+  // TAB 4: PRESETS & ALL 375 PARAMETER INSPECTOR
+  // =========================================================================
+  async function refreshPresets() {
+    const { user, factory } = await window.zg01.listPresets();
+    const uList = document.getElementById('user-preset-list');
+    const fList = document.getElementById('factory-preset-list');
+    uList.innerHTML = '';
+    fList.innerHTML = '';
+
+    if (user.length === 0) {
+      uList.innerHTML = '<div class="preset-item-meta" style="padding:8px">まだユーザープリセットがありません。上のフォームから保存できます。</div>';
+    } else {
+      for (const p of user) {
+        const row = document.createElement('div');
+        row.className = 'preset-item';
+        row.innerHTML = `
+          <div>
+            <div class="preset-item-name">${escapeHtml(p.name)}</div>
+            <div class="preset-item-meta">${escapeHtml(p.category)} · ${p.paramCount} params</div>
+          </div>
+          <div class="preset-item-actions">
+            <button class="btn-mini btn-primary">Load</button>
+            <button class="btn-mini">Delete</button>
+          </div>
+        `;
+        const [loadBtn, delBtn] = row.querySelectorAll('button');
+        loadBtn.addEventListener('click', async () => {
+          const r = await window.zg01.loadPreset(p.id);
+          if (r.ok) {
+            Object.entries(r.updates || {}).forEach(([a, v]) => notifyBindings(Number(a), v));
+            showToast(`Loaded "${p.name}" (${r.applied} params)`);
+          }
+        });
+        delBtn.addEventListener('click', async () => {
+          await window.zg01.deletePreset(p.id);
+          refreshPresets();
+          showToast(`Deleted "${p.name}"`);
+        });
+        uList.appendChild(row);
+      }
+    }
+
+    if (factory.length === 0) {
+      fList.innerHTML = '<div class="preset-item-meta" style="padding:8px">Yamaha .zgpreset が見つかりませんでした。「Import .zgpreset...」から読み込めます。</div>';
+    } else {
+      for (const p of factory) {
+        const row = document.createElement('div');
+        row.className = 'preset-item';
+        row.innerHTML = `
+          <div>
+            <div class="preset-item-name">${escapeHtml(p.name)}</div>
+            <div class="preset-item-meta">${escapeHtml(p.category)} · ${p.paramCount} params (.zgpreset)</div>
+          </div>
+          <div class="preset-item-actions">
+            <button class="btn-mini btn-primary">Apply</button>
+          </div>
+        `;
+        row.querySelector('button').addEventListener('click', async () => {
+          const r = await window.zg01.applyZgPresetFile(p.filePath);
+          if (r.ok) {
+            Object.entries(r.updates || {}).forEach(([a, v]) => notifyBindings(Number(a), v));
+            showToast(`Applied .zgpreset "${r.name}" (${r.applied} params)`);
+          } else {
+            showToast(`Error: ${r.error}`);
+          }
+        });
+        fList.appendChild(row);
+      }
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  document.getElementById('btn-save-preset').addEventListener('click', async () => {
+    const nameInput = document.getElementById('preset-name-input');
+    const cat = document.getElementById('preset-cat-select').value;
+    const name = nameInput.value.trim() || `Preset ${new Date().toLocaleTimeString()}`;
+
+    let subset = {};
+    if (cat === 'MIC DSP') {
+      for (const c of controls) {
+        if (c.writable && (c.address <= 39 || (c.address >= 288 && c.address <= 307))) {
+          subset[c.address] = values[c.address];
+        }
+      }
+    } else if (cat === 'GAME FX') {
+      for (const c of controls) {
+        if (c.writable && (c.address === 213 || (c.address >= 308 && c.address <= 347))) {
+          subset[c.address] = values[c.address];
+        }
+      }
+    } else {
+      subset = { ...values };
+    }
+
+    await window.zg01.savePreset(name, cat, subset);
+    nameInput.value = '';
+    refreshPresets();
+    showToast(`Saved preset "${name}"`);
+  });
+
+  document.getElementById('btn-import-zgpreset').addEventListener('click', async () => {
+    const r = await window.zg01.importZgPresetDialog();
+    if (r.canceled) return;
+    if (r.ok) {
+      Object.entries(r.updates || {}).forEach(([a, v]) => notifyBindings(Number(a), v));
+      showToast(`Imported .zgpreset "${r.name}" (${r.applied} applied, ${r.skipped} skipped)`);
+    } else {
+      showToast(`Import error: ${r.error}`);
+    }
+  });
+
+  refreshPresets();
+
+  // Raw Inspector Table
+  const inspectorTbody = document.getElementById('inspector-tbody');
+  const inspectorSearch = document.getElementById('inspector-search');
+
+  function renderInspector(filterText = '') {
+    const q = filterText.trim().toLowerCase();
+    const list = controls.filter((c) => {
+      if (!q) return true;
+      return (
+        String(c.address).includes(q) ||
+        (c.device_name || '').toLowerCase().includes(q) ||
+        (c.control_name || '').toLowerCase().includes(q)
+      );
+    }).slice(0, 120);
+
+    inspectorTbody.innerHTML = '';
+    for (const c of list) {
+      const tr = document.createElement('tr');
+      const val = values[c.address] ?? c.def;
+      tr.innerHTML = `
+        <td class="mono-val" style="text-align:left">${c.address}</td>
+        <td style="font-family:var(--font-mono);font-size:11px;color:#93c5fd">${escapeHtml(c.device_name)}</td>
+        <td>${escapeHtml(c.control_name || '')}</td>
+        <td class="inspector-val-cell"></td>
+      `;
+      const cell = tr.querySelector('.inspector-val-cell');
+      if (!c.writable) {
+        cell.innerHTML = `<span class="mono-val" style="color:var(--muted)">RO (${val})</span>`;
+      } else if (c.type === 'boolean') {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = Boolean(val);
+        cb.addEventListener('change', () => writeParam(c.address, cb.checked ? 1 : 0));
+        cell.appendChild(cb);
+      } else {
+        const range = document.createElement('input');
+        range.type = 'range';
+        range.min = c.min;
+        range.max = Math.min(c.max, 20000);
+        range.value = val;
+        const txt = document.createElement('span');
+        txt.className = 'mono-val';
+        txt.textContent = formatVal(c, val);
+        range.addEventListener('input', () => {
+          const nv = Number(range.value);
+          txt.textContent = formatVal(c, nv);
+          writeParam(c.address, nv);
+        });
+        cell.append(range, txt);
+      }
+      inspectorTbody.appendChild(tr);
+    }
+  }
+  renderInspector();
+  inspectorSearch.addEventListener('input', () => renderInspector(inspectorSearch.value));
+
+  // =========================================================================
+  // リアルタイム 20Hz VUメーター描画（ZG01 Bulk IN からのプッシュ受信）
+  // =========================================================================
+  function dbToPct(db) {
+    // -60dB〜0dB の範囲を 0%〜100% のバー長へマッピング
+    if (db <= -60) return 0;
+    if (db >= 0) return 100;
+    return ((db + 60) / 60) * 100;
+  }
+
+  function fmtDb(db) {
+    return db <= -90 ? '-∞ dB' : `${db.toFixed(1)} dB`;
+  }
+
+  const dspMeterIn = document.getElementById('dsp-meter-in');
+  const dspMeterInVal = document.getElementById('dsp-meter-in-val');
+  const dspMeterOut = document.getElementById('dsp-meter-out');
+  const dspMeterOutVal = document.getElementById('dsp-meter-out-val');
+
+  window.zg01.onMeters((m) => {
+    // Stream Mix vertical stereo strips
+    for (let i = 0; i < 8; i++) {
+      const dom = meterDom[`stream_${i}`];
+      const ch = m.streamMix[i];
+      if (dom && ch) {
+        dom.fill.style.height = `${dbToPct(ch.db).toFixed(1)}%`;
+        dom.peak.style.bottom = `${dbToPct(ch.peakDb).toFixed(1)}%`;
+      }
+    }
+
+    // Horizontal bus meters
+    const setH = (key, db) => {
+      const dom = meterDom[key];
+      if (!dom) return;
+      dom.fill.style.width = `${dbToPct(db).toFixed(1)}%`;
+      dom.valEl.textContent = fmtDb(db);
+    };
+    setH('micIn', m.micIn.db);
+    setH('micOut', m.micOut.db);
+    setH('pcIn', Math.max(m.pcIn[0].db, m.pcIn[1].db));
+    setH('hdmiIn', Math.max(m.hdmiIn[0].db, m.hdmiIn[1].db));
+    setH('gameMix', Math.max(m.gameMix[0].db, m.gameMix[1].db));
+
+    // Mic DSP Studio live in/out bar
+    dspMeterIn.style.width = `${dbToPct(m.micIn.db).toFixed(1)}%`;
+    dspMeterInVal.textContent = fmtDb(m.micIn.db);
+    dspMeterOut.style.width = `${dbToPct(m.micOut.db).toFixed(1)}%`;
+    dspMeterOutVal.textContent = fmtDb(m.micOut.db);
+  });
+})();

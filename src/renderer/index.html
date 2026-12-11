@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZG01 Studio Controller</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Header / Transport Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot" id="conn-dot"></div>
+        <div>
+          <div class="brand-title">ZG01 STUDIO</div>
+          <div class="brand-sub" id="conn-text">Connecting to Yamaha ZG01...</div>
+        </div>
+      </div>
+
+      <nav class="tabs" id="main-tabs">
+        <button class="tab active" data-tab="mixer">Mixer &amp; Routing</button>
+        <button class="tab" data-tab="playback">Playback DSP</button>
+        <button class="tab" data-tab="mic-dsp">Mic DSP Studio</button>
+        <button class="tab" data-tab="fx">Voice FX</button>
+        <button class="tab" data-tab="presets">Presets &amp; Inspector</button>
+      </nav>
+
+      <div class="top-actions">
+        <button class="btn-pill btn-danger-toggle" id="btn-mic-mute" title="Mic Mute (addr 1)">MIC MUTE</button>
+        <button class="btn-pill btn-amber-toggle" id="btn-p48v" title="48V Phantom Power (addr 0)">+48V</button>
+        <div class="divider-v"></div>
+        <button class="btn-action" id="btn-state-read" title="Read direct MIC state from ZG01">Sync</button>
+        <button class="btn-action btn-primary" id="btn-save" title="Persist current settings to ZG01 flash memory">Save to ZG01</button>
+        <button class="btn-action" id="btn-reset" title="Reload persisted settings from ZG01">Reset</button>
+        <button class="btn-action" id="btn-reconnect" title="Reconnect USB bulk interface">Reconnect</button>
+      </div>
+    </header>
+
+    <!-- Notice banner if official Yamaha ZG Controller is also running -->
+    <div class="notice-banner hidden" id="official-app-banner">
+      <span>⚠️ 公式 <strong>Yamaha ZG Controller</strong> が起動中です。パラメータ書き込みは動作しますが、リアルタイムVUメーターや状態読み込みをこのアプリで受信するには公式アプリを終了してください。</span>
+      <button class="btn-mini" id="btn-recheck-official">再確認</button>
+    </div>
+
+    <!-- Main Content Views -->
+    <main class="workspace">
+      <!-- TAB 1: MIXER & ROUTING -->
+      <section class="view active" id="view-mixer">
+        <div class="mixer-layout">
+          <!-- Streaming Mix Faders + Live Meters -->
+          <div class="panel panel-grow">
+            <div class="panel-header">
+              <h2>STREAM MIXER <span class="badge">LIVE 20Hz METERS</span></h2>
+              <div class="panel-controls">
+                <label class="inline-switch"><input type="checkbox" data-addr="280" /><span>USB Stream Out</span></label>
+                <label class="inline-switch"><input type="checkbox" data-addr="281" /><span>HDMI Stream Out</span></label>
+                <label class="inline-switch"><input type="checkbox" data-addr="278" /><span>Stream Monitor</span></label>
+              </div>
+            </div>
+            <div class="fader-bank" id="stream-fader-bank"></div>
+          </div>
+
+          <!-- Monitor & HDMI Controls -->
+          <div class="panel panel-side">
+            <div class="panel-header">
+              <h2>MONITOR &amp; ROUTING</h2>
+            </div>
+            <div class="side-stack" id="monitor-routing-panel"></div>
+
+            <div class="panel-header sub-header">
+              <h2>BUS METERS</h2>
+            </div>
+            <div class="bus-meters" id="bus-meters"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: PLAYBACK / MONITOR DSP (Windows Audio Out) -->
+      <section class="view" id="view-playback">
+        <div class="dsp-top-bar">
+          <div class="signal-chain">
+            <span class="chain-node">WINDOWS AUDIO (GAME)</span>
+            <span class="chain-arrow">→</span>
+            <button class="chain-node toggleable" data-addr="157">GAME FX MASTER</button>
+            <span class="chain-arrow">→</span>
+            <button class="chain-node toggleable" data-addr="213">10-BAND GAME EQ</button>
+            <span class="chain-arrow">→</span>
+            <button class="chain-node toggleable" data-addr="137">3D BINAURAL</button>
+            <span class="chain-arrow">→</span>
+            <button class="chain-node toggleable" data-addr="138">3D REVERB</button>
+            <span class="chain-arrow">→</span>
+            <button class="chain-node toggleable" data-addr="238">MONITOR 4-BAND EQ</button>
+            <span class="chain-arrow">→</span>
+            <span class="chain-node">HP / SP OUT</span>
+          </div>
+        </div>
+
+        <!-- Monitor 4-Band Parametric EQ (Affects ALL monitor output: HP / SP) -->
+        <div class="panel eq-panel">
+          <div class="panel-header">
+            <h2>MONITOR 4-BAND PARAMETRIC EQ <span class="badge">APPLIES TO ALL WINDOWS AUDIO &amp; MONITOR OUT</span></h2>
+            <div class="panel-controls">
+              <label class="inline-switch"><input type="checkbox" data-addr="238" /><span>Monitor EQ Active</span></label>
+              <label class="inline-switch"><input type="checkbox" data-addr="352" /><span>Band 1 Shelf</span></label>
+              <label class="inline-switch"><input type="checkbox" data-addr="355" /><span>Band 4 Shelf</span></label>
+              <button class="btn-mini" id="btn-mon-eq-flat">Flat (0 dB)</button>
+            </div>
+          </div>
+          <div class="eq-canvas-wrap eq-canvas-sm">
+            <canvas id="mon-eq-canvas"></canvas>
+          </div>
+          <div class="eq-bands-grid" id="mon-eq-bands"></div>
+        </div>
+
+        <!-- Game 10-Band Parametric EQ -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2>GAME 10-BAND PARAMETRIC EQ <span class="badge">PC SPEAKER (GAME) BUS</span></h2>
+            <div class="panel-controls">
+              <label class="inline-switch"><input type="checkbox" data-addr="157" /><span>Game FX Master</span></label>
+              <label class="inline-switch"><input type="checkbox" data-addr="213" /><span>Game EQ Active</span></label>
+              <button class="btn-mini" id="btn-game-eq-flat">Flat (0 dB)</button>
+            </div>
+          </div>
+          <div class="eq-canvas-wrap eq-canvas-sm">
+            <canvas id="game-eq-canvas"></canvas>
+          </div>
+          <div class="game-eq-strip" id="game-eq-bands"></div>
+        </div>
+
+        <!-- 3D Binaural & Game De-Esser -->
+        <div class="fx-cards-grid">
+          <div class="panel" id="card-binaural-game"></div>
+          <div class="panel" id="card-game-deesser"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MIC DSP STUDIO -->
+      <section class="view" id="view-mic-dsp">
+        <div class="dsp-top-bar">
+          <div class="signal-chain">
+            <span class="chain-node">MIC IN</span>
+            <span class="chain-arrow">→</span>
+            <button class="chain-node toggleable" id="chain-gate" data-addr="2">GATE</button>
+            <span class="chain-arrow">→</span>
+            <button class="chain-node toggleable" id="chain-comp" data-addr="9">COMP</button>
+            <span class="chain-arrow">→</span>
+            <button class="chain-node toggleable" id="chain-eq" data-addr="17">4-BAND EQ</button>
+            <span class="chain-arrow">→</span>
+            <button class="chain-node toggleable" id="chain-lim" data-addr="33">LIMITER</button>
+            <span class="chain-arrow">→</span>
+            <span class="chain-node">MIC OUT</span>
+          </div>
+          <div class="mic-live-strip">
+            <div class="mini-meter-wrap">
+              <span>IN</span>
+              <div class="h-meter"><div class="h-meter-fill" id="dsp-meter-in"></div></div>
+              <span class="mono-val" id="dsp-meter-in-val">-∞ dB</span>
+            </div>
+            <div class="mini-meter-wrap">
+              <span>OUT</span>
+              <div class="h-meter"><div class="h-meter-fill" id="dsp-meter-out"></div></div>
+              <span class="mono-val" id="dsp-meter-out-val">-∞ dB</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-Band Parametric EQ Graph + Controls -->
+        <div class="panel eq-panel">
+          <div class="panel-header">
+            <h2>MIC 4-BAND PARAMETRIC EQ <span class="badge">DRAG POINTS / SCROLL FOR Q</span></h2>
+            <div class="panel-controls">
+              <label class="inline-switch"><input type="checkbox" data-addr="17" /><span>EQ Active</span></label>
+              <label class="inline-switch"><input type="checkbox" data-addr="292" /><span>Band 1 Shelf</span></label>
+              <label class="inline-switch"><input type="checkbox" data-addr="295" /><span>Band 4 Shelf</span></label>
+              <button class="btn-mini" id="btn-mic-eq-flat">Flat (0 dB)</button>
+            </div>
+          </div>
+          <div class="eq-canvas-wrap">
+            <canvas id="mic-eq-canvas"></canvas>
+          </div>
+          <div class="eq-bands-grid" id="mic-eq-bands"></div>
+        </div>
+
+        <!-- Dynamics Cards: Gate / Compressor / Limiter (Full Hidden Hardware DSP Params!) -->
+        <div class="dynamics-grid">
+          <div class="panel" id="card-gate"></div>
+          <div class="panel" id="card-comp"></div>
+          <div class="panel" id="card-limiter"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: VOICE FX -->
+      <section class="view" id="view-fx">
+        <div class="fx-layout">
+          <div class="fx-cards-grid">
+            <div class="panel" id="card-voice-trans"></div>
+            <div class="panel" id="card-voice-fx"></div>
+            <div class="panel" id="card-voice-rev"></div>
+            <div class="panel" id="card-game-spatial"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PRESETS & RAW INSPECTOR -->
+      <section class="view" id="view-presets">
+        <div class="presets-layout">
+          <div class="panel presets-col">
+            <div class="panel-header">
+              <h2>PRESET MANAGER</h2>
+              <div class="panel-controls">
+                <button class="btn-mini btn-primary" id="btn-import-zgpreset">Import .zgpreset...</button>
+              </div>
+            </div>
+            <div class="preset-save-bar">
+              <input type="text" id="preset-name-input" placeholder="プリセット名を入力 (例: 配信用クリアボイス)" />
+              <select id="preset-cat-select">
+                <option value="FULL">Full Snapshot</option>
+                <option value="MIC DSP">Mic DSP Only</option>
+                <option value="GAME FX">Game FX Only</option>
+              </select>
+              <button class="btn-action btn-primary" id="btn-save-preset">Save</button>
+            </div>
+            <div class="preset-section-title">User Presets</div>
+            <div class="preset-list" id="user-preset-list"></div>
+            <div class="preset-section-title">Yamaha Factory / .zgpreset Files</div>
+            <div class="preset-list" id="factory-preset-list"></div>
+          </div>
+
+          <div class="panel inspector-col">
+            <div class="panel-header">
+              <h2>ALL 375 HARDWARE PARAMETERS <span class="badge">RAW INSPECTOR</span></h2>
+              <div class="panel-controls">
+                <input type="text" class="search-input" id="inspector-search" placeholder="Search name or addr (e.g. mic_eq, 269, bina)..." />
+              </div>
+            </div>
+            <div class="inspector-table-wrap">
+              <table class="inspector-table">
+                <thead>
+                  <tr>
+                    <th>Addr</th>
+                    <th>Device Name</th>
+                    <th>Control</th>
+                    <th>Value</th>
+                  </tr>
+                </thead>
+                <tbody id="inspector-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Toast notification -->
+    <div class="toast hidden" id="toast"></div>
+  </div>
+
+  <script src="eq-canvas.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
