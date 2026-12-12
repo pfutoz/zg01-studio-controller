@@ -128,6 +128,10 @@ function createWindow() {
 }
 
 // ハードウェア通信イベントを Renderer プロセスへ転送
+transport.on('error', () => {
+  // USB抜線時などに未処理エラーダイアログが出ないよう安全に吸収
+});
+
 transport.on('status', (s) => {
   lastStatus = s;
   if (mainWindow && !mainWindow.isDestroyed()) {

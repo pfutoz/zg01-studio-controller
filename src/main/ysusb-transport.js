@@ -150,6 +150,8 @@ class YsusbTransport extends EventEmitter {
     this.rxBuf = Buffer.alloc(RX_BUF_SIZE);
     this.rxStreamState = { acc: [] };
     this.lastMeterTime = 0;
+    this.rxFailCount = 0;
+    this.txFailCount = 0;
   }
 
   /** ZG01 / ZG02 デバイスを検索してバルクポートを開き、送受信を開始する */
@@ -211,6 +213,8 @@ class YsusbTransport extends EventEmitter {
     this.ev2 = ev2;
     this.portId = openOut.readUInt32LE(0);
     this.connected = true;
+    this.rxFailCount = 0;
+    this.txFailCount = 0;
     this.rxStreamState = { acc: [] };
 
     this.emit('status', { connected: true, deviceInfo: this.deviceInfo });
@@ -260,30 +264,42 @@ class YsusbTransport extends EventEmitter {
     this.connected = false;
   }
 
+  /** 抜線・通信断を検知した際にエラーを出さず安全に Standalone Mode ＆ 自動再接続待機へ移行する */
+  _handleDisconnect(reason = 'Device disconnected') {
+    if (!this.connected) return;
+    this.disconnect(false);
+    this.emit('status', { connected: false, error: reason });
+    this._startAutoReconnect();
+  }
+
   /** 生 SysEx バッファを共有メモリにコピーし、IOCTL_WRITE_BULK で送信する */
   sendFrame(frame512) {
     if (!this.connected || !this.handle) return false;
-    const len = frame512.length;
-    RtlMoveMemory(this.txMem, frame512, len);
-    const writeIn = Buffer.alloc(12);
-    writeIn.writeUInt32LE(this.portId, 0);
-    writeIn.writeUInt32LE(0, 4);
-    writeIn.writeUInt32LE(len, 8);
-    const writeOut = Buffer.alloc(4);
-    const ret = [0];
-    const ok = DeviceIoControl(this.handle, IOCTL_WRITE_BULK, writeIn, 12, writeOut, 4, ret, null);
-    if (!ok) {
-      const err = GetLastError();
-      this.emit('error', new Error(`WriteBulk failed (err=${err})`));
-      if (err === 1167 || err === 31 || err === 22) {
-        // Device disconnected -> 自動再接続待機へ（ZG01/ZG02差し替え対応）
-        this.disconnect(false);
-        this.emit('status', { connected: false, error: 'Device disconnected' });
-        this._startAutoReconnect();
+    try {
+      const len = frame512.length;
+      RtlMoveMemory(this.txMem, frame512, len);
+      const writeIn = Buffer.alloc(12);
+      writeIn.writeUInt32LE(this.portId, 0);
+      writeIn.writeUInt32LE(0, 4);
+      writeIn.writeUInt32LE(len, 8);
+      const writeOut = Buffer.alloc(4);
+      const ret = [0];
+      const ok = DeviceIoControl(this.handle, IOCTL_WRITE_BULK, writeIn, 12, writeOut, 4, ret, null);
+      if (!ok) {
+        this.txFailCount++;
+        const err = GetLastError();
+        // 抜線系エラー、または連続失敗で即座に安全切断して自動再接続待機へ移行
+        if ([2, 5, 6, 22, 31, 87, 995, 1117, 1167].includes(err) || this.txFailCount >= 2) {
+          this._handleDisconnect(`Device disconnected (err=${err})`);
+        }
+        return false;
       }
+      this.txFailCount = 0;
+      return true;
+    } catch (_) {
+      this._handleDisconnect('Device disconnected');
       return false;
     }
-    return true;
   }
 
   _startAutoReconnect() {
@@ -331,33 +347,45 @@ class YsusbTransport extends EventEmitter {
   /** ドライバの受信バッファをポーリングし、メーターや State Dump を解析してイベント発火する */
   _pollRx() {
     if (!this.connected || !this.handle) return;
-    const readIn = Buffer.alloc(8);
-    readIn.writeUInt32LE(RX_BUF_SIZE, 0);
-    readIn.writeUInt32LE(this.portId, 4);
-    const ret = [0];
-    const ok = DeviceIoControl(this.handle, IOCTL_READ_BULK, readIn, 8, this.rxBuf, RX_BUF_SIZE, ret, null);
-    if (!ok) return;
-
-    const offset = this.rxBuf.readUInt32LE(0);
-    const len = this.rxBuf.readUInt32LE(4);
-    if (len === 0 || offset + len > RX_BUF_SIZE) return;
-
-    const slice = this.rxBuf.subarray(offset, offset + len);
-    const sysexList = protocol.extractRawSysExStream(slice, this.rxStreamState);
-
-    for (const sysex of sysexList) {
-      const meters = protocol.decodeMeterSysEx(sysex);
-      if (meters) {
-        this.lastMeterTime = Date.now();
-        this.emit('meters', meters);
-        continue;
+    try {
+      const readIn = Buffer.alloc(8);
+      readIn.writeUInt32LE(RX_BUF_SIZE, 0);
+      readIn.writeUInt32LE(this.portId, 4);
+      const ret = [0];
+      const ok = DeviceIoControl(this.handle, IOCTL_READ_BULK, readIn, 8, this.rxBuf, RX_BUF_SIZE, ret, null);
+      if (!ok) {
+        this.rxFailCount++;
+        const err = GetLastError();
+        if ([2, 5, 6, 22, 31, 995, 1117, 1167].includes(err) || this.rxFailCount >= 3) {
+          this._handleDisconnect(`Device disconnected (err=${err})`);
+        }
+        return;
       }
-      const stateFields = protocol.decodeMicStateDump(sysex);
-      if (stateFields) {
-        this.emit('stateDump', stateFields);
-        continue;
+      this.rxFailCount = 0;
+
+      const offset = this.rxBuf.readUInt32LE(0);
+      const len = this.rxBuf.readUInt32LE(4);
+      if (len === 0 || offset + len > RX_BUF_SIZE) return;
+
+      const slice = this.rxBuf.subarray(offset, offset + len);
+      const sysexList = protocol.extractRawSysExStream(slice, this.rxStreamState);
+
+      for (const sysex of sysexList) {
+        const meters = protocol.decodeMeterSysEx(sysex);
+        if (meters) {
+          this.lastMeterTime = Date.now();
+          this.emit('meters', meters);
+          continue;
+        }
+        const stateFields = protocol.decodeMicStateDump(sysex);
+        if (stateFields) {
+          this.emit('stateDump', stateFields);
+          continue;
+        }
+        this.emit('sysex', sysex);
       }
-      this.emit('sysex', sysex);
+    } catch (_) {
+      this._handleDisconnect('Device disconnected');
     }
   }
 }
