@@ -102,6 +102,7 @@ app.whenReady().then(async () => {
     { tab: 'playback', file: '02-playback-dsp.png' },
     { tab: 'mic-dsp', file: '03-mic-dsp.png' },
     { tab: 'fx', file: '04-voice-fx.png' },
+    { tab: 'sampler', file: '06-sampler-hum.png' },
     { tab: 'presets', file: '05-presets.png' },
   ];
 

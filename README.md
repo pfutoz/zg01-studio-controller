@@ -5,38 +5,39 @@
 <h1 align="center">ZG01 Studio Controller</h1>
 
 <p align="center">
-  <strong>Yamaha ZG01 の内蔵ハードウェアDSPをフル活用するための、Windows向けオープンソース・カスタムコントローラー</strong>
+  <strong>Yamaha ZG01 / ZG02 の内蔵ハードウェアDSPをフル活用する、Windows向けオープンソース・カスタムコントローラー</strong>
 </p>
 
 ---
 
 ## 概要
 
-**ZG01 Studio Controller** は、Yamaha のゲームストリーミングオーディオミキサー **ZG01** 用の非公式デスクトップコントローラーアプリです。
+**ZG01 Studio Controller** は、Yamaha のゲームストリーミングオーディオミキサー **ZG01 / ZG02**（自動判別・両対応）用の非公式デスクトップコントローラーアプリです。
 
 公式アプリ（ZG Controller）で感じやすい「階層が深くて操作しにくい」「内蔵DSPの詳細パラメータが隠されている」といった不満を解消し、プロオーディオ機器風のダークUIから **ZG01内蔵DSP（全375パラメータ）** を直感的にリアルタイム操作できます。
 
 ### 主な特徴
+* **ZG01 / ZG02 自動判別＆両対応**：USB 接続された **Yamaha ZG01 (`PID_1513`)** / **Yamaha ZG02 (`PID_1516`)** を自動判別し、ZG02 接続時は HDMI 関連UIを自動で整理。USB 差し替え時も自動再接続します。
 * **ドライバ差し替え不要**：公式の **Yamaha Steinberg USB Driver**（`ysusb_w10_64.sys`）と完全共存するため、Windows のオーディオ入出力・ASIOをそのまま使いながら動作します。
 * **日本語 / 英語 UI 切替（`JP | EN`）**：音響定番用語（EQ / GATE / COMP / Threshold / Gain 等）は英語のまま残しつつ、ナビゲーションや配信ガイドを分かりやすい日本語で操作可能。
 * **かんたん配信一発設定（`かんたん設定` タブ）**：
   * **Steam / PCゲーム配信**、**PS5 / Switch（HDMI 1・2接続）配信**、**普段使い・音楽鑑賞** をワンクリックで一括ルーティング（OBS / PS5 / Switch 設定チェックリスト付き）。
 * **リアルタイム 20Hz VUメーター**：MIC IN / MIC OUT / PC IN / HDMI IN / GAME MIX / STREAM MIX の各チャンネルをリアルタイム表示。
 * **Windows再生音へのハードウェアDSP（`再生音 DSP` タブ）**：
+  * **実質14バンド・ゼロ遅延直列EQ**：**Game 10-Band EQ**（1Hz / 0.1dB / Q 0.01 の精密バンドエディタ付き）＋ **Monitor 4-Band EQ** をワンクリックで直列ON可能。
   * **FabFilter 風 60fps リアルタイム FFT スペクトラムアナライザ**（WASAPI ループバックで Windows 再生音を EQ グラフ背後に重ね描き）
-  * **3秒 AI オートEQ**：再生音を3秒間自動解析し、`Studio Flat` / `Hi-Fi Music` / `FPS Footsteps` ターゲットに合わせて ZG01 本体の Monitor 4-Band EQ / Game 10-Band EQ を自動最適化
-  * **Monitor 4-Band パラメトリックEQ**（ヘッドホン／スピーカー最終出力すべてに適用）
-  * **Game 10-Band パラメトリックEQ**（Windows の `スピーカー (Yamaha ZG01)` 出力に適用）
+  * **3秒 AI オートEQ**：再生音を3秒間自動解析し、`Studio Flat` / `Hi-Fi Music` / `FPS Footsteps` ターゲットに合わせて ZG01 / ZG02 本体のハードウェア EQ を自動最適化。
   * **3D Binaural / 空間リバーブ / Game De-Esser（Mid/Side）**
 * **内蔵マイクDSPのフル解放（`マイク DSP` タブ）**：
   * **リアルタイム Mic FFT スペクトラム ＆ 3秒 Mic オートEQ**（`Broadcast Clear` / `Warm Radio` / `Studio Flat`）
   * **ドラッグ＆ホイール対応 4-Band パラメトリックEQ グラフ**
   * 公式画面では隠されている **Gate / Compressor / Limiter の詳細パラメータ**（Threshold, Ratio, Range, Attack, Hold, Decay, Release, Knee, OutGain）をすべて解放。
 * **ワンクリック・ボイチェンプリセット（`Voice FX` タブ）**：男子→女子（自然め / カワボ）、女子→男子（低音イケボ）、テクノ / YMOボコーダー風、クラフトワーク風 Robot、無線ラジオボイス、ホールリバーブの8種をワンクリック切替。
+* **16パッド・ローリングサンプラー ＆ 鼻歌リアルタイム楽器シンセ（`サンプラー＆鼻歌` タブ）**：
+  * **常時15秒ローリング録音サンプラー**：Windows再生音やマイク音から直近 2秒 / 5秒 / 10秒 を自動無音トリミングして16パッドへ即サンプリング（Pitch / Loop / Reverse / キーボード演奏 / 内蔵ドラム＆SEキット対応）。
+  * **鼻歌リアルタイム楽器シンセ**：YIN ピッチ検出＋音痴補正スケールスナップ＋生録音 SoundFont 音源（ハイゲイン歪みエレキギター / グランドピアノ / YMOシンセ / スラップベース / 8-bit）＋ライブ鍵盤。
 * **プリセット管理＆公式 `.zgpreset` 互換（`プリセット＆詳細` タブ）**：
-  * 独自プリセット（JSON）の保存・ワンクリック切替
-  * 公式 **`.zgpreset` ファイルの直接インポート＆適用**（ファクトリープリセットも自動検出）
-  * 全375ハードウェアパラメータを検索・直接操作できる **Raw Inspector** 搭載
+  * 独自プリセット（JSON）の保存・ワンクリック切替、公式 `.zgpreset` 読み込み、全375パラメータ検索インスペクタ搭載。
 
 ---
 
@@ -51,16 +52,19 @@
 ### 3. 再生音 DSP（Windows再生音向け Monitor 4-Band EQ & Game 10-Band EQ）
 ![Playback DSP](docs/screenshots/02-playback-dsp.png)
 
-### 4. Voice FX（男子→女子・女子→男子・YMOボコーダー風・クラフトワーク風プリセット）
+### 4. サンプラー＆鼻歌（16パッド・ローリングサンプラー ＆ 鼻歌リアルタイム楽器シンセ）
+![サンプラー＆鼻歌](docs/screenshots/06-sampler-hum.png)
+
+### 5. Voice FX（男子→女子・女子→男子・YMOボコーダー風・クラフトワーク風プリセット）
 ![Voice FX](docs/screenshots/04-voice-fx.png)
 
 <details>
 <summary>その他の画面を見る（マイク DSP / プリセット＆詳細）</summary>
 
-#### 5. マイク DSP（4-Band パラメトリックEQ ＆ Gate / Comp / Limiter 全パラメータ解放）
+#### 6. マイク DSP（4-Band パラメトリックEQ ＆ Gate / Comp / Limiter 全パラメータ解放）
 ![Mic DSP Studio](docs/screenshots/03-mic-dsp.png)
 
-#### 6. プリセット＆詳細（プリセット管理・公式 .zgpreset 読込・全375パラメータ検索）
+#### 7. プリセット＆詳細（プリセット管理・公式 .zgpreset 読込・全375パラメータ検索）
 ![Presets & Inspector](docs/screenshots/05-presets.png)
 
 </details>
@@ -70,7 +74,7 @@
 ## 動作要件
 
 * **OS**: Windows 10 / Windows 11 (64-bit)
-* **ハードウェア**: Yamaha ZG01
+* **ハードウェア**: Yamaha ZG01 または Yamaha ZG02（自動判別対応）
 * **ドライバ**: Yamaha 公式 **Yamaha Steinberg USB Driver** がインストール済みであること
 
 ---

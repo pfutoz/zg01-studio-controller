@@ -13,8 +13,8 @@
       <div class="brand">
         <div class="brand-dot" id="conn-dot"></div>
         <div>
-          <div class="brand-title">ZG01 STUDIO</div>
-          <div class="brand-sub" id="conn-text">Connecting to Yamaha ZG01...</div>
+          <div class="brand-title" id="brand-title">ZG01 STUDIO</div>
+          <div class="brand-sub" id="conn-text">Connecting to Yamaha ZG01 / ZG02...</div>
         </div>
       </div>
 
@@ -24,6 +24,7 @@
         <button class="tab" data-tab="playback" data-i18n="tab.playback">再生音 DSP</button>
         <button class="tab" data-tab="mic-dsp" data-i18n="tab.mic">マイク DSP</button>
         <button class="tab" data-tab="fx" data-i18n="tab.fx">Voice FX</button>
+        <button class="tab" data-tab="sampler" data-i18n="tab.sampler">サンプラー＆鼻歌</button>
         <button class="tab" data-tab="presets" data-i18n="tab.presets">プリセット＆詳細</button>
       </nav>
 
@@ -32,7 +33,7 @@
           <button class="seg-btn" data-seg-addr="232" data-seg-val="0">HP</button>
           <button class="seg-btn" data-seg-addr="232" data-seg-val="1">SP</button>
         </div>
-        <div class="seg-switch" title="HDMI 入力切替 (addr 258)">
+        <div class="seg-switch hdmi-only" title="HDMI 入力切替 (addr 258)">
           <button class="seg-btn" data-seg-addr="258" data-seg-val="0">HDMI 1</button>
           <button class="seg-btn" data-seg-addr="258" data-seg-val="1">HDMI 2</button>
         </div>
@@ -96,7 +97,7 @@
             </div>
 
             <!-- Card 2: PS5 / Switch (HDMI) Streaming -->
-            <div class="scene-card" id="scene-card-console">
+            <div class="scene-card hdmi-only" id="scene-card-console">
               <div class="scene-card-head">
                 <div class="scene-icon">📺</div>
                 <div>
@@ -163,7 +164,7 @@
               <h2><span data-i18n="mixer.title">STREAM MIXER</span> <span class="badge">LIVE 20Hz METERS</span></h2>
               <div class="panel-controls">
                 <label class="inline-switch"><input type="checkbox" data-addr="280" /><span data-i18n="mixer.usbOut">配信へPCゲーム音 (USB)</span></label>
-                <label class="inline-switch"><input type="checkbox" data-addr="281" /><span data-i18n="mixer.hdmiOut">配信へHDMI音</span></label>
+                <label class="inline-switch hdmi-only"><input type="checkbox" data-addr="281" /><span data-i18n="mixer.hdmiOut">配信へHDMI音</span></label>
                 <label class="inline-switch"><input type="checkbox" data-addr="278" /><span data-i18n="mixer.streamMon">配信音をモニター確認</span></label>
               </div>
             </div>
@@ -235,8 +236,9 @@
         <!-- Game 10-Band Parametric EQ -->
         <div class="panel">
           <div class="panel-header">
-            <h2>GAME 10-BAND PARAMETRIC EQ <span class="badge">PC SPEAKER (GAME) BUS</span></h2>
+            <h2>GAME 10-BAND PARAMETRIC EQ <span class="badge">ZERO-LATENCY 10-BAND (+4B MONITOR = 14-BAND)</span></h2>
             <div class="panel-controls">
+              <button class="btn-mini btn-primary" id="btn-14band-on">⚡ 14-Band 直列ON</button>
               <label class="inline-switch"><input type="checkbox" data-addr="157" /><span>Game FX Master</span></label>
               <label class="inline-switch"><input type="checkbox" data-addr="213" /><span>Game EQ Active</span></label>
               <button class="btn-mini" id="btn-game-eq-flat">Flat (0 dB)</button>
@@ -246,6 +248,37 @@
             <canvas id="game-eq-canvas"></canvas>
           </div>
           <div class="game-eq-strip" id="game-eq-bands"></div>
+          <!-- Selected Band Precision Editor (Freq 1Hz / Gain 0.1dB / Q 0.01) -->
+          <div class="game-eq-editor" id="game-eq-editor">
+            <div class="game-eq-editor-head">
+              <span class="muted-label">精密調整中: <strong id="geq-sel-label">Band 1</strong></span>
+              <label class="inline-switch"><input type="checkbox" id="geq-ed-onf" /><span>Band Active</span></label>
+              <button class="btn-mini" id="geq-ed-reset">このバンドを 0.0 dB に戻す</button>
+            </div>
+            <div class="game-eq-editor-grid">
+              <div class="param-row">
+                <div class="param-row-head">
+                  <span class="param-label">Frequency (Hz)</span>
+                  <input type="number" class="num-input" id="geq-ed-freq-num" min="20" max="20000" step="1" />
+                </div>
+                <input type="range" class="h-slider" id="geq-ed-freq" min="20" max="20000" step="1" />
+              </div>
+              <div class="param-row">
+                <div class="param-row-head">
+                  <span class="param-label">Gain (dB)</span>
+                  <input type="number" class="num-input" id="geq-ed-gain-num" min="-18" max="18" step="0.1" />
+                </div>
+                <input type="range" class="h-slider" id="geq-ed-gain" min="-180" max="180" step="1" />
+              </div>
+              <div class="param-row">
+                <div class="param-row-head">
+                  <span class="param-label">Q Width (0.50〜16.00)</span>
+                  <input type="number" class="num-input" id="geq-ed-q-num" min="0.5" max="16" step="0.05" />
+                </div>
+                <input type="range" class="h-slider" id="geq-ed-q" min="50" max="1600" step="1" />
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- 3D Binaural & Game De-Esser -->
@@ -338,7 +371,120 @@
         </div>
       </section>
 
-      <!-- TAB 5: PRESETS & RAW INSPECTOR -->
+      <!-- TAB 5: SAMPLER & HUM SYNTH (16パッド・ローリングサンプラー & 鼻歌リアルタイム楽器演奏) -->
+      <section class="view" id="view-sampler">
+        <div class="sampler-layout">
+          <!-- Left: 16-Pad Rolling Sampler -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>16-PAD ROLLING SAMPLER <span class="badge">15s RING BUFFER</span></h2>
+              <div class="panel-controls">
+                <button class="btn-mini btn-rec" id="btn-roll-playback">🔴 再生音15秒録音: OFF</button>
+                <button class="btn-mini btn-rec" id="btn-roll-mic">🎤 マイク15秒録音: OFF</button>
+                <button class="btn-mini btn-primary" id="btn-load-kit">⚡ 内蔵キット装填</button>
+                <button class="btn-mini" id="btn-sampler-stop-all">⏹ 全停止</button>
+              </div>
+            </div>
+
+            <div class="capture-action-bar">
+              <span class="muted-label">選択中: <strong id="sel-pad-badge">PAD 1</strong></span>
+              <button class="btn-mini btn-primary" id="btn-cap-2s">✂️ 直近2秒を録る</button>
+              <button class="btn-mini btn-primary" id="btn-cap-5s">✂️ 直近5秒を録る</button>
+              <button class="btn-mini btn-primary" id="btn-cap-10s">✂️ 直近10秒を録る</button>
+              <label class="btn-mini file-pick-btn">📁 WAV/MP3読込<input type="file" id="sampler-file-input" accept="audio/*" hidden /></label>
+              <label class="inline-switch" style="margin-left:auto"><input type="checkbox" id="sampler-kbd-enable" checked /><span>キーボード演奏 (1-4/Q-R/A-F/Z-V)</span></label>
+            </div>
+
+            <div class="pad-grid" id="sampler-pad-grid"></div>
+
+            <!-- Selected Pad Editor -->
+            <div class="pad-editor" id="pad-editor">
+              <div class="pad-editor-row">
+                <input type="text" class="pad-name-input" id="pad-edit-name" placeholder="パッド名" />
+                <button class="btn-mini" id="pad-edit-loop">🔁 Loop: OFF</button>
+                <button class="btn-mini" id="pad-edit-rev">◀ Reverse: OFF</button>
+                <button class="btn-mini" id="pad-edit-trim">✂️ 無音トリム</button>
+                <button class="btn-mini" id="pad-edit-clear">🗑 クリア</button>
+              </div>
+              <div class="pad-editor-sliders">
+                <div class="param-row">
+                  <div class="param-row-head"><span class="param-label">Pitch (半音)</span><span class="param-val" id="pad-pitch-val">0 st</span></div>
+                  <input type="range" class="h-slider" id="pad-edit-pitch" min="-12" max="12" step="1" value="0" />
+                </div>
+                <div class="param-row">
+                  <div class="param-row-head"><span class="param-label">Pad Volume</span><span class="param-val" id="pad-vol-val">100%</span></div>
+                  <input type="range" class="h-slider" id="pad-edit-vol" min="0" max="150" step="1" value="100" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Hum-to-Instrument Real-Time Synth -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>鼻歌リアルタイム楽器シンセ <span class="badge">HUM-TO-INSTRUMENT</span></h2>
+              <button class="btn-action btn-primary" id="btn-hum-toggle">🎤 鼻歌演奏 START</button>
+            </div>
+
+            <div class="hum-display">
+              <div class="hum-note-big" id="hum-note-name">--</div>
+              <div class="hum-meta">
+                <div class="mono-val" style="text-align:left" id="hum-freq-val">0 Hz</div>
+                <div class="h-meter" style="width:160px"><div class="h-meter-fill" id="hum-rms-bar"></div></div>
+              </div>
+            </div>
+
+            <div class="inst-grid" id="hum-inst-grid">
+              <button class="inst-btn active" data-inst="guitar">🎸 エレキギター</button>
+              <button class="inst-btn" data-inst="piano">🎹 ピアノ</button>
+              <button class="inst-btn" data-inst="ymo">🎛️ YMOシンセ</button>
+              <button class="inst-btn" data-inst="bass">🎸 シンセベース</button>
+              <button class="inst-btn" data-inst="chip">👾 8-bit</button>
+            </div>
+
+            <div class="hum-controls-grid">
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">曲のキー (Root Key)</span></div>
+                <select class="mini-select" id="hum-key-select">
+                  <option value="0">C</option><option value="1">C# / Db</option><option value="2">D</option>
+                  <option value="3">Eb</option><option value="4">E</option><option value="5">F</option>
+                  <option value="6">F#</option><option value="7">G</option><option value="8">Ab</option>
+                  <option value="9">A</option><option value="10">Bb</option><option value="11">B</option>
+                </select>
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">音痴補正スケール (Quantize)</span></div>
+                <select class="mini-select" id="hum-scale-select">
+                  <option value="minor-penta" selected>Minor Pentatonic (ソロ最強)</option>
+                  <option value="major-penta">Major Pentatonic (外れない)</option>
+                  <option value="major">Major Scale (長調)</option>
+                  <option value="minor">Minor Scale (短調)</option>
+                  <option value="chromatic">Chromatic (補正なし)</option>
+                </select>
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">Octave Shift</span><span class="param-val" id="hum-oct-val">0</span></div>
+                <input type="range" class="h-slider" id="hum-oct-slider" min="-2" max="1" step="1" value="0" />
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">Mic Gate 感度</span><span class="param-val" id="hum-gate-val">25</span></div>
+                <input type="range" class="h-slider" id="hum-gate-slider" min="5" max="100" step="1" value="25" />
+              </div>
+              <div class="param-row" style="grid-column: span 2">
+                <div class="param-row-head"><span class="param-label">Synth Volume</span><span class="param-val" id="hum-vol-val">100%</span></div>
+                <input type="range" class="h-slider" id="hum-vol-slider" min="0" max="150" step="1" value="100" />
+              </div>
+            </div>
+
+            <div class="mini-piano-wrap">
+              <div class="preset-section-title" style="margin-bottom:6px">LIVE KEYBOARD（クリックでも音色テスト可能）</div>
+              <div class="mini-piano" id="hum-mini-piano"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: PRESETS & RAW INSPECTOR -->
       <section class="view" id="view-presets">
         <div class="presets-layout">
           <div class="panel presets-col">
@@ -392,9 +538,12 @@
     <div class="toast hidden" id="toast"></div>
   </div>
 
+  <script src="vendor/soundfont-player.min.js"></script>
   <script src="i18n.js"></script>
   <script src="eq-canvas.js"></script>
   <script src="audio-analyzer.js"></script>
+  <script src="sampler-engine.js"></script>
+  <script src="hum-synth.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

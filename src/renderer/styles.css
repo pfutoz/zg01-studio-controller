@@ -273,6 +273,11 @@ button {
   display: none !important;
 }
 
+/* ZG02 接続時は HDMI 端子が無いため HDMI 専用UIを自動非表示 */
+body.model-zg02 .hdmi-only {
+  display: none !important;
+}
+
 /* Workspace */
 .workspace {
   flex: 1;
@@ -1098,6 +1103,304 @@ input[type="range"].h-slider {
   border-color: var(--green);
   color: var(--green);
   box-shadow: 0 0 8px rgba(52, 211, 153, 0.25);
+}
+
+/* Sampler & Hum Synth Tab */
+.sampler-layout {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+
+.btn-rec.active {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: var(--red);
+  color: #ff8097;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.3);
+}
+
+.capture-action-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  background: #0d121b;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 10px;
+}
+
+.muted-label {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.muted-label strong {
+  color: var(--cyan);
+}
+
+.file-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.pad-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+}
+
+.sampler-pad {
+  position: relative;
+  height: 82px;
+  border-radius: 8px;
+  border: 1px solid #2b374e;
+  background: linear-gradient(160deg, #1a2233 0%, #121722 100%);
+  color: var(--text);
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  transition: transform 0.06s, border-color 0.12s, box-shadow 0.12s;
+}
+
+.sampler-pad:hover {
+  border-color: #4b6188;
+}
+
+.sampler-pad.loaded {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: linear-gradient(160deg, #1b283c 0%, #121926 100%);
+}
+
+.sampler-pad.selected {
+  box-shadow: inset 0 0 0 2px var(--cyan);
+}
+
+.sampler-pad.playing {
+  transform: scale(0.97);
+  border-color: var(--green);
+  background: linear-gradient(160deg, rgba(52, 211, 153, 0.3) 0%, rgba(56, 189, 248, 0.2) 100%);
+  box-shadow: 0 0 16px rgba(52, 211, 153, 0.45);
+}
+
+.pad-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.pad-key {
+  background: #0b0e14;
+  border: 1px solid #29354c;
+  border-radius: 3px;
+  padding: 1px 5px;
+  color: #93c5fd;
+  font-weight: 700;
+}
+
+.pad-name {
+  font-weight: 700;
+  font-size: 12px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pad-meta {
+  font-size: 10px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.pad-editor {
+  background: #0e131d;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pad-editor-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.pad-name-input {
+  flex: 1;
+  min-width: 120px;
+  background: #090c12;
+  border: 1px solid var(--border);
+  color: #fff;
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.pad-editor-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* Hum Synth Panel */
+.hum-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #090c12;
+  border: 1px solid #1f2a3d;
+  border-radius: 8px;
+  padding: 12px 16px;
+}
+
+.hum-note-big {
+  font-family: var(--font-mono);
+  font-size: 36px;
+  font-weight: 800;
+  color: var(--cyan);
+  letter-spacing: 1px;
+  min-width: 78px;
+}
+
+.hum-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inst-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.inst-btn {
+  padding: 8px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 11.5px;
+  transition: all 0.15s;
+}
+
+.inst-btn:hover {
+  color: #fff;
+  border-color: #465a7e;
+}
+
+.inst-btn.active {
+  background: var(--cyan-dim);
+  border-color: var(--cyan);
+  color: var(--cyan);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.22);
+}
+
+.hum-controls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
+.mini-piano {
+  display: flex;
+  gap: 2px;
+  height: 76px;
+  background: #090c12;
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+}
+
+.piano-key {
+  flex: 1;
+  border: 1px solid #222d40;
+  border-radius: 0 0 4px 4px;
+  background: #e2e8f0;
+  color: #0f172a;
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 4px;
+  cursor: pointer;
+  transition: background 0.06s;
+}
+
+.piano-key.black {
+  background: #1e293b;
+  color: #94a3b8;
+  height: 62%;
+  margin: 0 -6px;
+  z-index: 2;
+  flex: 0.65;
+}
+
+.piano-key.active {
+  background: var(--cyan) !important;
+  color: #0b0e14 !important;
+  box-shadow: 0 0 12px var(--cyan);
+}
+
+/* Game 10-Band EQ Precision Band Editor */
+.game-eq-col {
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.game-eq-col.selected {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.game-eq-editor {
+  background: #0d121b;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.game-eq-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.game-eq-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.num-input {
+  width: 74px;
+  background: #090c12;
+  border: 1px solid var(--border);
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  border-radius: 4px;
+  padding: 2px 6px;
+  text-align: right;
 }
 
 /* Scrollbar */

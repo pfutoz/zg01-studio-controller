@@ -12,6 +12,7 @@ const I18N_DICT = {
     'tab.playback': '再生音 DSP',
     'tab.mic': 'マイク DSP',
     'tab.fx': 'Voice FX',
+    'tab.sampler': 'サンプラー＆鼻歌',
     'tab.presets': 'プリセット＆詳細',
 
     // ヘッダー
@@ -90,6 +91,7 @@ const I18N_DICT = {
     'tab.playback': 'Playback DSP',
     'tab.mic': 'Mic DSP Studio',
     'tab.fx': 'Voice FX',
+    'tab.sampler': 'Sampler & Hum',
     'tab.presets': 'Presets & Inspector',
 
     'btn.sync': 'Sync',

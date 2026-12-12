@@ -1,7 +1,7 @@
 {
   "name": "zg01-studio-controller",
-  "version": "0.3.0",
-  "description": "Custom open-source desktop controller for Yamaha ZG01 with full hardware DSP access",
+  "version": "0.4.0",
+  "description": "Custom open-source desktop controller for Yamaha ZG01 & ZG02 with full hardware DSP, FFT Auto-EQ, Sampler, and Hum Synth",
   "author": "ZG01 Studio Contributors",
   "main": "src/main/main.js",
   "scripts": {
@@ -10,7 +10,8 @@
     "build:win": "electron-builder --win nsis"
   },
   "dependencies": {
-    "koffi": "^2.9.0"
+    "koffi": "^2.9.0",
+    "soundfont-player": "^0.12.0"
   },
   "devDependencies": {
     "electron": "^33.0.0",

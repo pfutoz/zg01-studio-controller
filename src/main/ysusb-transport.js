@@ -83,8 +83,14 @@ function ptrToBigInt(p) {
   return koffi.address(p);
 }
 
+// サポート対象機種（Yamaha ZG01 / ZG02）
+const SUPPORTED_PIDS = {
+  'pid_1513': 'ZG01',
+  'pid_1516': 'ZG02',
+};
+
 /**
- * SetupAPI を使って接続中の Yamaha ZG01 (VID_0499 & PID_1513) のデバイスパスを検索する
+ * SetupAPI を使って接続中の Yamaha ZG01 (PID_1513) または ZG02 (PID_1516) のデバイスパスを検索する
  */
 function findZg01DevicePath() {
   const hSet = SetupDiGetClassDevsW(YSUSB_GUID, null, null, 0x12); // DIGCF_PRESENT | DIGCF_DEVICEINTERFACE
@@ -111,7 +117,8 @@ function findZg01DevicePath() {
       detailBuf.writeUInt32LE(8, 0); // sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W) on x64
       if (SetupDiGetDeviceInterfaceDetailW(hSet, data, detailBuf, reqSize[0], reqSize, null)) {
         const devPath = detailBuf.toString('utf16le', 4).replace(/\0+$/, '');
-        if (devPath.toLowerCase().includes('vid_0499&pid_1513')) {
+        const lower = devPath.toLowerCase();
+        if (lower.includes('vid_0499&pid_1513') || lower.includes('vid_0499&pid_1516')) {
           foundPath = devPath;
           break;
         }
@@ -139,17 +146,19 @@ class YsusbTransport extends EventEmitter {
     this.deviceInfo = null;
     this.pollTimer = null;       // 25ms間隔の受信ポーリングタイマー
     this.keepaliveTimer = null;  // 1秒間隔の Keepalive 送信タイマー
+    this.reconnectTimer = null;  // 切断時の自動再接続タイマー（ZG01/ZG02差し替え対応）
     this.rxBuf = Buffer.alloc(RX_BUF_SIZE);
     this.rxStreamState = { acc: [] };
     this.lastMeterTime = 0;
   }
 
-  /** ZG01 デバイスを検索してバルクポートを開き、送受信を開始する */
+  /** ZG01 / ZG02 デバイスを検索してバルクポートを開き、送受信を開始する */
   connect() {
-    this.disconnect();
+    this.disconnect(false);
     const devPath = findZg01DevicePath();
     if (!devPath) {
-      this.emit('status', { connected: false, error: 'Yamaha ZG01 not found (VID_0499&PID_1513)' });
+      this.emit('status', { connected: false, error: 'Yamaha ZG01 / ZG02 not found' });
+      this._startAutoReconnect();
       return false;
     }
 
@@ -168,7 +177,8 @@ class YsusbTransport extends EventEmitter {
       const pid = infoOut.readUInt16LE(2);
       const bcd = infoOut.readUInt16LE(4);
       const name = infoOut.toString('utf16le', 12, 128).split('\0')[0];
-      this.deviceInfo = { vid, pid, bcd, name, path: devPath };
+      const model = pid === 0x1516 ? 'ZG02' : 'ZG01';
+      this.deviceInfo = { vid, pid, bcd, name, model, path: devPath };
     }
 
     const txMem = VirtualAlloc(null, TX_RING_SIZE, 0x3000, 0x04); // MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE
@@ -222,7 +232,11 @@ class YsusbTransport extends EventEmitter {
   }
 
   /** バルクポートを閉じ、メモリ・イベントハンドルをすべて解放する */
-  disconnect() {
+  disconnect(stopAutoReconnect = true) {
+    if (stopAutoReconnect && this.reconnectTimer) {
+      clearInterval(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
@@ -262,13 +276,30 @@ class YsusbTransport extends EventEmitter {
       const err = GetLastError();
       this.emit('error', new Error(`WriteBulk failed (err=${err})`));
       if (err === 1167 || err === 31 || err === 22) {
-        // Device disconnected
-        this.disconnect();
+        // Device disconnected -> 自動再接続待機へ（ZG01/ZG02差し替え対応）
+        this.disconnect(false);
         this.emit('status', { connected: false, error: 'Device disconnected' });
+        this._startAutoReconnect();
       }
       return false;
     }
     return true;
+  }
+
+  _startAutoReconnect() {
+    if (this.reconnectTimer) return;
+    this.reconnectTimer = setInterval(() => {
+      if (this.connected) {
+        clearInterval(this.reconnectTimer);
+        this.reconnectTimer = null;
+        return;
+      }
+      if (findZg01DevicePath()) {
+        clearInterval(this.reconnectTimer);
+        this.reconnectTimer = null;
+        this.connect();
+      }
+    }, 2500);
   }
 
   /** 指定アドレスのパラメータをデバイス値で書き込む */

@@ -70,9 +70,14 @@
     lastStatusObj = s;
     const dot = document.getElementById('conn-dot');
     const txt = document.getElementById('conn-text');
+    const titleEl = document.getElementById('brand-title');
     if (s && s.connected) {
       dot.classList.add('online');
-      const name = s.deviceInfo?.name || 'Yamaha ZG01';
+      const model = s.deviceInfo?.model || 'ZG01';
+      const name = s.deviceInfo?.name || `Yamaha ${model}`;
+      if (titleEl) titleEl.textContent = `${model} STUDIO`;
+      document.body.classList.toggle('model-zg02', model === 'ZG02');
+      document.title = `${model} Studio Controller`;
       txt.textContent = window.zgI18n.t('conn.connected', { name });
     } else {
       dot.classList.remove('online');
@@ -400,8 +405,8 @@
       <button class="seg-btn" data-seg-addr="232" data-seg-val="0">HEADPHONE</button>
       <button class="seg-btn" data-seg-addr="232" data-seg-val="1">SPEAKER</button>
     </div>
-    <div class="seg-group-label">HDMI Input Select</div>
-    <div class="seg-switch seg-wide">
+    <div class="seg-group-label hdmi-only">HDMI Input Select</div>
+    <div class="seg-switch seg-wide hdmi-only">
       <button class="seg-btn" data-seg-addr="258" data-seg-val="0">HDMI 1</button>
       <button class="seg-btn" data-seg-addr="258" data-seg-val="1">HDMI 2</button>
     </div>
@@ -420,14 +425,14 @@
   tGrid.className = 'toggle-grid';
   const routingToggles = [
     { label: 'Monitor EQ', addr: 238 },
-    { label: 'HDMI Mute', addr: 259 },
+    { label: 'HDMI Mute', addr: 259, hdmiOnly: true },
     { label: 'To PC Voice Mute', addr: 373 },
     { label: 'To PC Stream Mute', addr: 374 },
     { label: 'LED High Bright', addr: 260 },
   ];
   for (const rt of routingToggles) {
     const b = document.createElement('button');
-    b.className = 'toggle-btn';
+    b.className = `toggle-btn${rt.hdmiOnly ? ' hdmi-only' : ''}`;
     b.textContent = rt.label;
     bindToggleButton(b, rt.addr);
     tGrid.appendChild(b);
@@ -753,9 +758,49 @@
   refreshGameEqCanvas();
 
   const gameEqStrip = document.getElementById('game-eq-bands');
-  gameEqBandDefs.forEach((b) => {
+  const gameEqColEls = [];
+  let selectedGameBandIdx = 0;
+
+  const geqSelLabel = document.getElementById('geq-sel-label');
+  const geqOnf = document.getElementById('geq-ed-onf');
+  const geqFreq = document.getElementById('geq-ed-freq');
+  const geqFreqNum = document.getElementById('geq-ed-freq-num');
+  const geqGain = document.getElementById('geq-ed-gain');
+  const geqGainNum = document.getElementById('geq-ed-gain-num');
+  const geqQ = document.getElementById('geq-ed-q');
+  const geqQNum = document.getElementById('geq-ed-q-num');
+
+  function syncGameEqEditor() {
+    const b = gameEqBandDefs[selectedGameBandIdx];
+    const fCtrl = controlMap.get(b.freq);
+    const fMin = fCtrl?.min || 20;
+    const fMax = fCtrl?.max || 20000;
+    const curFreq = values[b.freq] ?? 1000;
+    const curGain = values[b.gain] ?? 0;
+    const curQ = values[b.q] ?? 100;
+    const curOnf = Boolean(values[b.onf] ?? 1);
+
+    geqSelLabel.textContent = `Band ${selectedGameBandIdx + 1}`;
+    geqSelLabel.style.color = b.color;
+    geqOnf.checked = curOnf;
+    geqFreq.min = fMin; geqFreq.max = fMax; geqFreq.value = curFreq;
+    geqFreqNum.min = fMin; geqFreqNum.max = fMax; geqFreqNum.value = curFreq;
+    geqGain.value = curGain;
+    geqGainNum.value = (curGain / 10).toFixed(1);
+    geqQ.value = curQ;
+    geqQNum.value = (curQ / 100).toFixed(2);
+
+    gameEqColEls.forEach((el, idx) => el.classList.toggle('selected', idx === selectedGameBandIdx));
+  }
+
+  gameEqBandDefs.forEach((b, idx) => {
     const col = document.createElement('div');
     col.className = 'game-eq-col';
+    col.addEventListener('mousedown', () => {
+      selectedGameBandIdx = idx;
+      syncGameEqEditor();
+    });
+
     const fLbl = document.createElement('div');
     fLbl.style.color = b.color;
     fLbl.style.fontWeight = '700';
@@ -764,22 +809,62 @@
     slider.type = 'range';
     slider.min = -180;
     slider.max = 180;
-    slider.addEventListener('input', () => writeParam(b.gain, Number(slider.value)));
-    slider.addEventListener('dblclick', () => writeParam(b.gain, 0));
+    slider.addEventListener('input', () => {
+      selectedGameBandIdx = idx;
+      writeParam(b.gain, Number(slider.value));
+      syncGameEqEditor();
+    });
+    slider.addEventListener('dblclick', () => {
+      writeParam(b.gain, 0);
+      syncGameEqEditor();
+    });
 
     const gLbl = document.createElement('div');
     gLbl.className = 'mono-val';
 
     bindAddress(b.freq, (v) => {
       fLbl.textContent = v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${v}`;
+      if (idx === selectedGameBandIdx) syncGameEqEditor();
     });
     bindAddress(b.gain, (v) => {
       slider.value = v;
       gLbl.textContent = `${v > 0 ? '+' : ''}${(v / 10).toFixed(1)}`;
+      if (idx === selectedGameBandIdx) syncGameEqEditor();
+    });
+    bindAddress(b.q, () => {
+      if (idx === selectedGameBandIdx) syncGameEqEditor();
+    });
+    bindAddress(b.onf, () => {
+      if (idx === selectedGameBandIdx) syncGameEqEditor();
     });
 
     col.append(fLbl, slider, gLbl);
     gameEqStrip.appendChild(col);
+    gameEqColEls.push(col);
+  });
+
+  syncGameEqEditor();
+
+  // 精密バンドエディタの入力イベント
+  geqOnf.addEventListener('change', () => writeParam(gameEqBandDefs[selectedGameBandIdx].onf, geqOnf.checked ? 1 : 0));
+  geqFreq.addEventListener('input', () => writeParam(gameEqBandDefs[selectedGameBandIdx].freq, Number(geqFreq.value)));
+  geqFreqNum.addEventListener('change', () => writeParam(gameEqBandDefs[selectedGameBandIdx].freq, Number(geqFreqNum.value)));
+  geqGain.addEventListener('input', () => writeParam(gameEqBandDefs[selectedGameBandIdx].gain, Number(geqGain.value)));
+  geqGainNum.addEventListener('change', () => writeParam(gameEqBandDefs[selectedGameBandIdx].gain, Math.round(Number(geqGainNum.value) * 10)));
+  geqQ.addEventListener('input', () => writeParam(gameEqBandDefs[selectedGameBandIdx].q, Number(geqQ.value)));
+  geqQNum.addEventListener('change', () => writeParam(gameEqBandDefs[selectedGameBandIdx].q, Math.round(Number(geqQNum.value) * 100)));
+  document.getElementById('geq-ed-reset').addEventListener('click', () => writeParam(gameEqBandDefs[selectedGameBandIdx].gain, 0));
+
+  // 14-Band 直列モード一発ON（Game FX Master + Game 10-Band EQ + Monitor 4-Band EQ）
+  document.getElementById('btn-14band-on').addEventListener('click', async () => {
+    const batch = [
+      { address: 157, userValue: 1 },
+      { address: 213, userValue: 1 },
+      { address: 238, userValue: 1 },
+    ];
+    await window.zg01.setParamsBatch(batch);
+    batch.forEach((x) => notifyBindings(x.address, 1));
+    showToast('⚡ 14-Band ゼロ遅延直列EQ（Game 10-Band + Monitor 4-Band）をONにしました！');
   });
 
   document.getElementById('btn-game-eq-flat').addEventListener('click', async () => {
@@ -1290,5 +1375,289 @@
 
   document.getElementById('btn-autoeq-mic').addEventListener('click', (e) => {
     triggerAutoEq(e.currentTarget, 'mic', micEqBandDefs, [17], 'autoeq-mic-profile', 'Mic 4-Band EQ');
+  });
+
+  // =========================================================================
+  // TAB 5: 16パッド・ローリングサンプラー ＆ 鼻歌リアルタイム楽器シンセ
+  // =========================================================================
+  const PAD_KEYS = ['1', '2', '3', '4', 'Q', 'W', 'E', 'R', 'A', 'S', 'D', 'F', 'Z', 'X', 'C', 'V'];
+  const sampler = new window.ZgSamplerEngine();
+  let selectedPadIdx = 0;
+
+  const padGridEl = document.getElementById('sampler-pad-grid');
+  const padEls = [];
+
+  function renderPadCell(idx) {
+    const pad = sampler.pads[idx];
+    const el = padEls[idx];
+    if (!el) return;
+    el.classList.toggle('loaded', Boolean(pad.buffer));
+    el.classList.toggle('selected', idx === selectedPadIdx);
+    el.classList.toggle('playing', pad.activeSources.size > 0);
+    const dur = pad.buffer ? `${pad.buffer.duration.toFixed(2)}s` : 'EMPTY';
+    const flags = [
+      pad.loop ? '🔁' : '',
+      pad.reverse ? '◀' : '',
+      pad.pitch !== 0 ? `${pad.pitch > 0 ? '+' : ''}${pad.pitch}st` : '',
+    ].filter(Boolean).join(' ');
+    el.innerHTML = `
+      <div class="pad-top">
+        <span class="pad-key">${PAD_KEYS[idx]}</span>
+        <span>${flags || dur}</span>
+      </div>
+      <div class="pad-name">${escapeHtml(pad.name)}</div>
+      <div class="pad-meta">${pad.buffer ? dur : '未割当'}</div>
+    `;
+  }
+
+  function syncPadEditor() {
+    const pad = sampler.pads[selectedPadIdx];
+    document.getElementById('sel-pad-badge').textContent = `PAD ${selectedPadIdx + 1} (${PAD_KEYS[selectedPadIdx]})`;
+    document.getElementById('pad-edit-name').value = pad.name;
+    document.getElementById('pad-edit-pitch').value = pad.pitch;
+    document.getElementById('pad-pitch-val').textContent = `${pad.pitch > 0 ? '+' : ''}${pad.pitch} st`;
+    document.getElementById('pad-edit-vol').value = Math.round(pad.volume * 100);
+    document.getElementById('pad-vol-val').textContent = `${Math.round(pad.volume * 100)}%`;
+    document.getElementById('pad-edit-loop').textContent = `🔁 Loop: ${pad.loop ? 'ON' : 'OFF'}`;
+    document.getElementById('pad-edit-loop').classList.toggle('btn-primary', pad.loop);
+    document.getElementById('pad-edit-rev').textContent = `◀ Reverse: ${pad.reverse ? 'ON' : 'OFF'}`;
+    document.getElementById('pad-edit-rev').classList.toggle('btn-primary', pad.reverse);
+    padEls.forEach((_, i) => renderPadCell(i));
+  }
+
+  for (let i = 0; i < 16; i++) {
+    const btn = document.createElement('button');
+    btn.className = 'sampler-pad';
+    btn.addEventListener('mousedown', () => {
+      selectedPadIdx = i;
+      syncPadEditor();
+      sampler.triggerPad(i);
+    });
+    padGridEl.appendChild(btn);
+    padEls.push(btn);
+  }
+
+  sampler.onPadStateChange = (idx) => {
+    renderPadCell(idx);
+    if (idx === selectedPadIdx) {
+      document.getElementById('pad-edit-name').value = sampler.pads[idx].name;
+    }
+  };
+
+  // 初期状態ですぐ叩いて遊べるよう内蔵キットを自動装填
+  sampler.loadBuiltInKit();
+  syncPadEditor();
+
+  // ローリング録音トグル（再生音 / マイク）
+  const btnRollPlay = document.getElementById('btn-roll-playback');
+  const btnRollMic = document.getElementById('btn-roll-mic');
+
+  function updateRollButtons() {
+    btnRollPlay.classList.toggle('active', sampler.captureKind === 'playback');
+    btnRollPlay.textContent = `🔴 再生音15秒録音: ${sampler.captureKind === 'playback' ? 'ON' : 'OFF'}`;
+    btnRollMic.classList.toggle('active', sampler.captureKind === 'mic');
+    btnRollMic.textContent = `🎤 マイク15秒録音: ${sampler.captureKind === 'mic' ? 'ON' : 'OFF'}`;
+  }
+
+  btnRollPlay.addEventListener('click', async () => {
+    if (sampler.captureKind === 'playback') {
+      sampler.stopRollingCapture();
+      updateRollButtons();
+    } else {
+      try {
+        await sampler.startRollingCapture('playback');
+        updateRollButtons();
+        showToast('再生音の常時15秒ローリング録音を開始しました！「直近○秒を録る」で即サンプリングできます');
+      } catch (e) {
+        showToast(`録音開始エラー: ${e.message}`);
+      }
+    }
+  });
+
+  btnRollMic.addEventListener('click', async () => {
+    if (sampler.captureKind === 'mic') {
+      sampler.stopRollingCapture();
+      updateRollButtons();
+    } else {
+      try {
+        await sampler.startRollingCapture('mic');
+        updateRollButtons();
+        showToast('マイクの常時15秒ローリング録音を開始しました！');
+      } catch (e) {
+        showToast(`マイク録音エラー: ${e.message}`);
+      }
+    }
+  });
+
+  document.getElementById('btn-load-kit').addEventListener('click', () => {
+    sampler.loadBuiltInKit();
+    syncPadEditor();
+    showToast('内蔵ドラム＆配信SEキット (PAD 1〜8) を装填しました！');
+  });
+
+  document.getElementById('btn-sampler-stop-all').addEventListener('click', () => {
+    sampler.stopAll();
+    showToast('全パッドの再生を停止しました');
+  });
+
+  [
+    { id: 'btn-cap-2s', sec: 2 },
+    { id: 'btn-cap-5s', sec: 5 },
+    { id: 'btn-cap-10s', sec: 10 },
+  ].forEach(({ id, sec }) => {
+    document.getElementById(id).addEventListener('click', () => {
+      try {
+        sampler.captureRecentToPad(selectedPadIdx, sec, true);
+        syncPadEditor();
+        showToast(`直近 ${sec}秒を PAD ${selectedPadIdx + 1} へサンプリング（自動無音トリム済）！`);
+      } catch (e) {
+        showToast(e.message);
+      }
+    });
+  });
+
+  document.getElementById('sampler-file-input').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const ab = await file.arrayBuffer();
+      await sampler.loadFileToPad(selectedPadIdx, ab, file.name);
+      syncPadEditor();
+      showToast(`"${file.name}" を PAD ${selectedPadIdx + 1} へ読み込みました`);
+    } catch (err) {
+      showToast(`ファイル読込エラー: ${err.message}`);
+    }
+    e.target.value = '';
+  });
+
+  // 選択中パッドのエディタ操作
+  document.getElementById('pad-edit-name').addEventListener('input', (e) => {
+    sampler.pads[selectedPadIdx].name = e.target.value || `PAD ${selectedPadIdx + 1}`;
+    renderPadCell(selectedPadIdx);
+  });
+  document.getElementById('pad-edit-pitch').addEventListener('input', (e) => {
+    const p = Number(e.target.value);
+    sampler.pads[selectedPadIdx].pitch = p;
+    document.getElementById('pad-pitch-val').textContent = `${p > 0 ? '+' : ''}${p} st`;
+    renderPadCell(selectedPadIdx);
+  });
+  document.getElementById('pad-edit-pitch').addEventListener('dblclick', () => {
+    sampler.pads[selectedPadIdx].pitch = 0;
+    syncPadEditor();
+  });
+  document.getElementById('pad-edit-vol').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    sampler.pads[selectedPadIdx].volume = v / 100;
+    document.getElementById('pad-vol-val').textContent = `${v}%`;
+  });
+  document.getElementById('pad-edit-loop').addEventListener('click', () => {
+    sampler.pads[selectedPadIdx].loop = !sampler.pads[selectedPadIdx].loop;
+    syncPadEditor();
+  });
+  document.getElementById('pad-edit-rev').addEventListener('click', () => {
+    sampler.pads[selectedPadIdx].reverse = !sampler.pads[selectedPadIdx].reverse;
+    syncPadEditor();
+  });
+  document.getElementById('pad-edit-trim').addEventListener('click', () => {
+    if (sampler.autoTrimPad(selectedPadIdx)) {
+      syncPadEditor();
+      showToast(`PAD ${selectedPadIdx + 1} の無音をトリミングしました`);
+    }
+  });
+  document.getElementById('pad-edit-clear').addEventListener('click', () => {
+    sampler.clearPad(selectedPadIdx);
+    syncPadEditor();
+  });
+
+  // キーボードで 16 パッド演奏（サンプラータブ表示中＆入力欄フォーカス外）
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    if (!document.getElementById('view-sampler').classList.contains('active')) return;
+    if (!document.getElementById('sampler-kbd-enable').checked) return;
+    const idx = PAD_KEYS.indexOf(e.key.toUpperCase());
+    if (idx >= 0) {
+      selectedPadIdx = idx;
+      syncPadEditor();
+      sampler.triggerPad(idx);
+    }
+  });
+
+  // ---- 鼻歌リアルタイム楽器シンセ (Hum-to-Instrument) ----
+  const humSynth = new window.ZgHumSynth();
+  humSynth.onStatusText = (msg) => showToast(msg);
+  const btnHumToggle = document.getElementById('btn-hum-toggle');
+  const humNoteNameEl = document.getElementById('hum-note-name');
+  const humFreqValEl = document.getElementById('hum-freq-val');
+  const humRmsBarEl = document.getElementById('hum-rms-bar');
+
+  // 2オクターブのミニ鍵盤 (C3=48 .. B4=71) を構築
+  const miniPianoEl = document.getElementById('hum-mini-piano');
+  const pianoKeyMap = new Map();
+  const blackOffsets = new Set([1, 3, 6, 8, 10]);
+  for (let midi = 48; midi <= 71; midi++) {
+    const isBlack = blackOffsets.has(midi % 12);
+    const keyBtn = document.createElement('button');
+    keyBtn.className = `piano-key${isBlack ? ' black' : ''}`;
+    keyBtn.textContent = midi % 12 === 0 ? `C${Math.floor(midi / 12) - 1}` : '';
+    keyBtn.addEventListener('mousedown', () => humSynth.previewNote(midi));
+    miniPianoEl.appendChild(keyBtn);
+    pianoKeyMap.set(midi, keyBtn);
+  }
+
+  humSynth.onNoteUpdate = ({ midi, noteName, freq, rms }) => {
+    humNoteNameEl.textContent = noteName;
+    humFreqValEl.textContent = freq > 0 ? `${freq.toFixed(1)} Hz` : '0 Hz';
+    humRmsBarEl.style.width = `${Math.min(100, Math.round(rms * 420))}%`;
+    pianoKeyMap.forEach((el, m) => el.classList.toggle('active', m === midi));
+  };
+
+  btnHumToggle.addEventListener('click', async () => {
+    if (humSynth.running) {
+      humSynth.stop();
+      btnHumToggle.textContent = '🎤 鼻歌演奏 START';
+      btnHumToggle.classList.remove('btn-danger-toggle', 'active');
+      btnHumToggle.classList.add('btn-primary');
+    } else {
+      try {
+        await humSynth.start();
+        btnHumToggle.textContent = '⏹ 鼻歌演奏 STOP';
+        btnHumToggle.classList.remove('btn-primary');
+        btnHumToggle.classList.add('btn-danger-toggle', 'active');
+        showToast('鼻歌リアルタイム演奏を開始しました！マイクに向かって歌ってみてください');
+      } catch (e) {
+        showToast(`マイク取得エラー: ${e.message}`);
+      }
+    }
+  });
+
+  document.querySelectorAll('#hum-inst-grid .inst-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#hum-inst-grid .inst-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      humSynth.instrument = btn.dataset.inst;
+      humSynth.previewNote(60, 260); // 選んだ音色を C4 で軽くプレビュー
+    });
+  });
+
+  document.getElementById('hum-key-select').addEventListener('change', (e) => {
+    humSynth.rootKey = Number(e.target.value);
+  });
+  document.getElementById('hum-scale-select').addEventListener('change', (e) => {
+    humSynth.scale = e.target.value;
+  });
+  document.getElementById('hum-oct-slider').addEventListener('input', (e) => {
+    humSynth.octaveShift = Number(e.target.value);
+    document.getElementById('hum-oct-val').textContent = `${humSynth.octaveShift > 0 ? '+' : ''}${humSynth.octaveShift}`;
+  });
+  document.getElementById('hum-gate-slider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    humSynth.gateThreshold = v / 1000;
+    document.getElementById('hum-gate-val').textContent = String(v);
+  });
+  document.getElementById('hum-vol-slider').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    humSynth.setVolume(v / 100);
+    document.getElementById('hum-vol-val').textContent = `${v}%`;
   });
 })();
