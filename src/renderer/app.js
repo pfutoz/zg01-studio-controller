@@ -64,7 +64,7 @@
     return String(val);
   }
 
-  // ---- ヘッダー・接続ステータス管理 ----
+  // ---- ヘッダー・接続ステータス管理（ZG01 / ZG02 / Standalone Mode 対応） ----
   let lastStatusObj = init.status;
   function updateStatus(s) {
     lastStatusObj = s;
@@ -73,6 +73,8 @@
     const titleEl = document.getElementById('brand-title');
     if (s && s.connected) {
       dot.classList.add('online');
+      dot.classList.remove('standalone');
+      document.body.classList.remove('standalone-mode');
       const model = s.deviceInfo?.model || 'ZG01';
       const name = s.deviceInfo?.name || `Yamaha ${model}`;
       if (titleEl) titleEl.textContent = `${model} STUDIO`;
@@ -81,11 +83,18 @@
       txt.textContent = window.zgI18n.t('conn.connected', { name });
     } else {
       dot.classList.remove('online');
-      txt.textContent = s?.error || window.zgI18n.t('conn.disconnected');
+      dot.classList.add('standalone');
+      document.body.classList.add('standalone-mode');
+      if (titleEl) titleEl.textContent = 'ZG STUDIO';
+      document.title = 'ZG Studio Controller (Standalone)';
+      txt.textContent = window.zgI18n.t('conn.disconnected');
     }
   }
   updateStatus(init.status);
   window.zg01.onStatus(updateStatus);
+
+  // 全画面の統一ベクター SVG アイコンを適用
+  if (window.applyDomIcons) window.applyDomIcons(document);
 
   // 日本語 / EN 言語切替スイッチの初期化
   document.querySelectorAll('.lang-btn[data-lang]').forEach((btn) => {
@@ -145,21 +154,33 @@
   bindToggleButton(document.getElementById('btn-p48v'), 0);
 
   document.getElementById('btn-state-read').addEventListener('click', async () => {
+    if (!lastStatusObj?.connected) {
+      showToast('ZG01 / ZG02 が未接続のため本体同期はスキップされました（USB接続で自動復帰）');
+      return;
+    }
     await window.zg01.requestStateRead();
-    showToast('Requested MIC state sync from ZG01');
+    showToast('ZG01 / ZG02 本体の状態同期を要求しました');
   });
   document.getElementById('btn-save').addEventListener('click', async () => {
+    if (!lastStatusObj?.connected) {
+      showToast('Standalone Mode：本体保存は ZG01 / ZG02 接続時に有効です（プリセットタブでPCへ保存できます）');
+      return;
+    }
     const r = await window.zg01.saveToDevice();
-    showToast(r.ok ? 'Saved current settings to ZG01 memory!' : 'Save failed (not connected)');
+    showToast(r.ok ? '現在の設定を本体フラッシュメモリに保存しました' : '保存に失敗しました');
   });
   document.getElementById('btn-reset').addEventListener('click', async () => {
+    if (!lastStatusObj?.connected) {
+      showToast('ZG01 / ZG02 が未接続のためリセットはスキップされました');
+      return;
+    }
     const r = await window.zg01.resetDevice();
-    showToast(r.ok ? 'Reloaded persisted settings from ZG01' : 'Reset failed');
+    showToast(r.ok ? '本体に保存されている設定へ戻しました' : 'リセットに失敗しました');
   });
   document.getElementById('btn-reconnect').addEventListener('click', async () => {
     const r = await window.zg01.connect();
     await checkOfficialApp();
-    showToast(r.ok ? 'Reconnected to Yamaha ZG01' : 'ZG01 not found');
+    showToast(r.ok ? `${r.status?.deviceInfo?.name || 'Yamaha ZG'} に再接続しました` : 'ZG01 / ZG02 が見つかりませんでした（Standalone Mode で動作中）');
   });
 
   // Bind all inline checkboxes with data-addr
@@ -1284,41 +1305,65 @@
   });
 
   // =========================================================================
-  // リアルタイム 60fps FFT スペクトラム ＆ 3秒 AI オートEQ 連携
+  // リアルタイム 60fps FFT スペクトラム（デフォルトON＋下部ミニスペアナ）＆ AI オートEQ ＆ ルーム音響補正
   // =========================================================================
   const analyzer = new window.ZgAudioAnalyzer();
   analyzer.attachPlaybackCanvases([monEqCanvas, gameEqCanvas]);
   analyzer.attachMicCanvases([micEqCanvas]);
 
+  const miniSpecBar = new window.MiniSpectrumBar(document.getElementById('mini-spectrum-canvas'), 64);
+  analyzer.attachPlaybackListener((dbArr, sr) => miniSpecBar.draw(dbArr, sr));
+
   const btnFftPlayback = document.getElementById('btn-fft-playback');
-  btnFftPlayback.addEventListener('click', async () => {
+  const btnFftFooter = document.getElementById('btn-fft-footer');
+  const footerFftDot = document.getElementById('footer-fft-dot');
+
+  function syncPlaybackFftUi() {
+    const on = analyzer.playback.active;
+    const ico = window.zgIcon('activity');
+    btnFftPlayback.classList.toggle('active', on);
+    btnFftPlayback.innerHTML = `${ico}<span>FFT Spectrum: ${on ? 'ON' : 'OFF'}</span>`;
+    btnFftFooter.classList.toggle('active', on);
+    btnFftFooter.innerHTML = `${ico}<span>FFT: ${on ? 'ON' : 'OFF'}</span>`;
+    footerFftDot.classList.toggle('active', on);
+  }
+
+  async function togglePlaybackFft(silent = false) {
     if (analyzer.playback.active) {
       analyzer.stopPlayback();
-      btnFftPlayback.classList.remove('active');
-      btnFftPlayback.textContent = '📊 FFT Spectrum: OFF';
+      syncPlaybackFftUi();
     } else {
       try {
         await analyzer.startPlayback();
-        btnFftPlayback.classList.add('active');
-        btnFftPlayback.textContent = '📊 FFT Spectrum: ON';
-        showToast('Windows 再生音のリアルタイム FFT スペクトラムを開始しました');
+        syncPlaybackFftUi();
+        if (!silent) showToast('Windows 再生音のリアルタイム FFT スペクトラムを開始しました');
       } catch (e) {
-        showToast(`FFT 開始エラー: ${e.message}`);
+        syncPlaybackFftUi();
+        if (!silent) showToast(`FFT 開始エラー: ${e.message}`);
       }
     }
-  });
+  }
+
+  btnFftPlayback.addEventListener('click', () => togglePlaybackFft(false));
+  btnFftFooter.addEventListener('click', () => togglePlaybackFft(false));
+
+  // 起動時にデフォルトで FFT Spectrum を自動 ON にする
+  setTimeout(() => {
+    if (!analyzer.playback.active) togglePlaybackFft(true);
+  }, 500);
 
   const btnFftMic = document.getElementById('btn-fft-mic');
   btnFftMic.addEventListener('click', async () => {
+    const ico = window.zgIcon('activity');
     if (analyzer.mic.active) {
       analyzer.stopMic();
       btnFftMic.classList.remove('active');
-      btnFftMic.textContent = '📊 Mic FFT: OFF';
+      btnFftMic.innerHTML = `${ico}<span>Mic FFT: OFF</span>`;
     } else {
       try {
         await analyzer.startMic();
         btnFftMic.classList.add('active');
-        btnFftMic.textContent = '📊 Mic FFT: ON';
+        btnFftMic.innerHTML = `${ico}<span>Mic FFT: ON</span>`;
         showToast('マイク入力のリアルタイム FFT スペクトラムを開始しました');
       } catch (e) {
         showToast(`Mic FFT エラー: ${e.message}`);
@@ -1328,7 +1373,7 @@
 
   // 汎用 3秒オートEQ 実行ヘルパー
   async function triggerAutoEq(btn, sourceKind, eqDefs, enableAddrs, profileSelectId, label) {
-    const origText = btn.textContent;
+    const origHtml = btn.innerHTML;
     btn.disabled = true;
     try {
       const profile = document.getElementById(profileSelectId).value;
@@ -1337,7 +1382,7 @@
         gainAddr: b.gain,
       }));
       const results = await analyzer.analyzeAndComputeAutoEq(sourceKind, bands, profile, (pct) => {
-        btn.textContent = `解析中 ${pct}%...`;
+        btn.innerHTML = `${window.zgIcon('sparkles')}<span>解析中 ${pct}%...</span>`;
       });
       // 対象 EQ スイッチも自動で ON にして一括適用
       const batch = [
@@ -1348,19 +1393,16 @@
       if (res && res.updates) {
         Object.entries(res.updates).forEach(([a, v]) => notifyBindings(Number(a), v));
       }
-      // FFT ボタン表示を同期
-      if (sourceKind === 'playback' && analyzer.playback.active) {
-        btnFftPlayback.classList.add('active');
-        btnFftPlayback.textContent = '📊 FFT Spectrum: ON';
-      } else if (sourceKind === 'mic' && analyzer.mic.active) {
+      if (sourceKind === 'playback') syncPlaybackFftUi();
+      else if (sourceKind === 'mic' && analyzer.mic.active) {
         btnFftMic.classList.add('active');
-        btnFftMic.textContent = '📊 Mic FFT: ON';
+        btnFftMic.innerHTML = `${window.zgIcon('activity')}<span>Mic FFT: ON</span>`;
       }
-      showToast(`✨ ${label} を自動最適化しました！`);
+      showToast(`${label} を自動最適化しました`);
     } catch (e) {
       showToast(`Auto-EQ: ${e.message}`);
     } finally {
-      btn.textContent = origText;
+      btn.innerHTML = origHtml;
       btn.disabled = false;
     }
   }
@@ -1375,6 +1417,42 @@
 
   document.getElementById('btn-autoeq-mic').addEventListener('click', (e) => {
     triggerAutoEq(e.currentTarget, 'mic', micEqBandDefs, [17], 'autoeq-mic-profile', 'Mic 4-Band EQ');
+  });
+
+  // リスニングルーム音響自動フラット化 ＆ 左右分離バランス測定
+  document.getElementById('btn-room-calib').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    try {
+      const bands = gameEqBandDefs.map((b) => ({
+        freq: values[b.freq] ?? 1000,
+        gainAddr: b.gain,
+      }));
+      const { eqResults, balance } = await analyzer.runRoomCalibration(bands, (step) => {
+        if (step.phase === 'L') btn.innerHTML = `${window.zgIcon('radio')}<span>左(L) 測定中...</span>`;
+        else if (step.phase === 'R') btn.innerHTML = `${window.zgIcon('radio')}<span>右(R) 測定中...</span>`;
+        else btn.innerHTML = `${window.zgIcon('radio')}<span>${step.freq}Hz (${step.index}/${step.total})</span>`;
+      });
+      const batch = [
+        { address: 157, userValue: 1 },
+        { address: 213, userValue: 1 },
+        ...eqResults.map((r) => ({ address: r.address, userValue: r.userValue })),
+      ];
+      const res = await window.zg01.setParamsBatch(batch);
+      if (res && res.updates) {
+        Object.entries(res.updates).forEach(([a, v]) => notifyBindings(Number(a), v));
+      }
+      const lrMsg = Math.abs(balance.diffDb) <= 0.4
+        ? `左右バランス良好 (${balance.diffDb > 0 ? '+' : ''}${balance.diffDb}dB)`
+        : `L/R差 ${balance.diffDb > 0 ? '+' : ''}${balance.diffDb}dB (推奨バランス L:${balance.recLeftPct}% / R:${balance.recRightPct}%)`;
+      showToast(`ルーム音響フラット化完了！ ${lrMsg}`);
+    } catch (err) {
+      showToast(`ルーム測定エラー: ${err.message}`);
+    } finally {
+      btn.innerHTML = origHtml;
+      btn.disabled = false;
+    }
   });
 
   // =========================================================================
@@ -1418,9 +1496,9 @@
     document.getElementById('pad-pitch-val').textContent = `${pad.pitch > 0 ? '+' : ''}${pad.pitch} st`;
     document.getElementById('pad-edit-vol').value = Math.round(pad.volume * 100);
     document.getElementById('pad-vol-val').textContent = `${Math.round(pad.volume * 100)}%`;
-    document.getElementById('pad-edit-loop').textContent = `🔁 Loop: ${pad.loop ? 'ON' : 'OFF'}`;
+    document.getElementById('pad-edit-loop').innerHTML = `${window.zgIcon('repeat')}<span>Loop: ${pad.loop ? 'ON' : 'OFF'}</span>`;
     document.getElementById('pad-edit-loop').classList.toggle('btn-primary', pad.loop);
-    document.getElementById('pad-edit-rev').textContent = `◀ Reverse: ${pad.reverse ? 'ON' : 'OFF'}`;
+    document.getElementById('pad-edit-rev').innerHTML = `${window.zgIcon('rewind')}<span>Reverse: ${pad.reverse ? 'ON' : 'OFF'}</span>`;
     document.getElementById('pad-edit-rev').classList.toggle('btn-primary', pad.reverse);
     padEls.forEach((_, i) => renderPadCell(i));
   }
@@ -1454,9 +1532,9 @@
 
   function updateRollButtons() {
     btnRollPlay.classList.toggle('active', sampler.captureKind === 'playback');
-    btnRollPlay.textContent = `🔴 再生音15秒録音: ${sampler.captureKind === 'playback' ? 'ON' : 'OFF'}`;
+    btnRollPlay.innerHTML = `${window.zgIcon('record')}<span>再生音15秒録音: ${sampler.captureKind === 'playback' ? 'ON' : 'OFF'}</span>`;
     btnRollMic.classList.toggle('active', sampler.captureKind === 'mic');
-    btnRollMic.textContent = `🎤 マイク15秒録音: ${sampler.captureKind === 'mic' ? 'ON' : 'OFF'}`;
+    btnRollMic.innerHTML = `${window.zgIcon('mic')}<span>マイク15秒録音: ${sampler.captureKind === 'mic' ? 'ON' : 'OFF'}</span>`;
   }
 
   btnRollPlay.addEventListener('click', async () => {
@@ -1615,13 +1693,13 @@
   btnHumToggle.addEventListener('click', async () => {
     if (humSynth.running) {
       humSynth.stop();
-      btnHumToggle.textContent = '🎤 鼻歌演奏 START';
+      btnHumToggle.innerHTML = `${window.zgIcon('mic')}<span>鼻歌演奏 START</span>`;
       btnHumToggle.classList.remove('btn-danger-toggle', 'active');
       btnHumToggle.classList.add('btn-primary');
     } else {
       try {
         await humSynth.start();
-        btnHumToggle.textContent = '⏹ 鼻歌演奏 STOP';
+        btnHumToggle.innerHTML = `${window.zgIcon('stop')}<span>鼻歌演奏 STOP</span>`;
         btnHumToggle.classList.remove('btn-primary');
         btnHumToggle.classList.add('btn-danger-toggle', 'active');
         showToast('鼻歌リアルタイム演奏を開始しました！マイクに向かって歌ってみてください');
@@ -1679,17 +1757,17 @@
     if (!humSynth.isRecording) {
       humSynth.startRecording();
       btnHumRecPad.classList.add('active');
-      btnHumRecPad.textContent = `⏹ 録音終了 → PAD ${selectedPadIdx + 1}`;
+      btnHumRecPad.innerHTML = `${window.zgIcon('stop')}<span>録音終了 → PAD ${selectedPadIdx + 1}</span>`;
       showToast(`PAD ${selectedPadIdx + 1} へシンセ録音開始！鼻歌やリフを弾いて、終わったらもう一度押してください`);
     } else {
       const ab = humSynth.stopRecording();
       btnHumRecPad.classList.remove('active');
-      btnHumRecPad.textContent = '🔴 パッドへ録音';
+      btnHumRecPad.innerHTML = `${window.zgIcon('record')}<span>パッドへ録音</span>`;
       if (ab) {
         const tag = instLabelMap[humSynth.instrument] || 'HUM';
         sampler.assignExternalBuffer(selectedPadIdx, ab, `${tag} RIFF`, true);
         syncPadEditor();
-        showToast(`🎸 演奏を PAD ${selectedPadIdx + 1} へ取り込みました！（Loop ON で無限セッション可能）`);
+        showToast(`演奏を PAD ${selectedPadIdx + 1} へ取り込みました（Loop ON で無限セッション可能）`);
       } else {
         showToast('録音データが短すぎるため取り込めませんでした');
       }

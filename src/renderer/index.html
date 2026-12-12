@@ -41,9 +41,9 @@
         <button class="btn-pill btn-danger-toggle" id="btn-mic-mute" title="Mic Mute (addr 1)">MIC MUTE</button>
         <button class="btn-pill btn-amber-toggle" id="btn-p48v" title="48V Phantom Power (addr 0)">+48V</button>
         <div class="divider-v"></div>
-        <button class="btn-action" id="btn-state-read" data-i18n="btn.sync" title="Read direct MIC state from ZG01">同期</button>
-        <button class="btn-action btn-primary" id="btn-save" data-i18n="btn.save" title="Persist current settings to ZG01 flash memory">本体に保存</button>
-        <button class="btn-action" id="btn-reset" data-i18n="btn.reset" title="Reload persisted settings from ZG01">リセット</button>
+        <button class="btn-action hw-only" id="btn-state-read" data-i18n="btn.sync" title="Read direct MIC state from ZG01">同期</button>
+        <button class="btn-action btn-primary hw-only" id="btn-save" data-i18n="btn.save" title="Persist current settings to ZG01 flash memory">本体に保存</button>
+        <button class="btn-action hw-only" id="btn-reset" data-i18n="btn.reset" title="Reload persisted settings from ZG01">リセット</button>
         <button class="btn-action" id="btn-reconnect" data-i18n="btn.reconnect" title="Reconnect USB bulk interface">再接続</button>
         <div class="seg-switch" title="Language / 表示言語">
           <button class="seg-btn lang-btn" data-lang="ja">JP</button>
@@ -72,7 +72,7 @@
             <!-- Card 1: Steam / PC Game Streaming -->
             <div class="scene-card" id="scene-card-steam">
               <div class="scene-card-head">
-                <div class="scene-icon">🎮</div>
+                <div class="scene-icon"><span class="ico" data-ico="gamepad" data-ico-size="22"></span></div>
                 <div>
                   <h3 data-i18n="scene.steam.title">Steam / PCゲーム配信</h3>
                   <span class="badge" data-i18n="scene.steam.tag">PC GAME + MIC + DISCORD</span>
@@ -99,7 +99,7 @@
             <!-- Card 2: PS5 / Switch (HDMI) Streaming -->
             <div class="scene-card hdmi-only" id="scene-card-console">
               <div class="scene-card-head">
-                <div class="scene-icon">📺</div>
+                <div class="scene-icon"><span class="ico" data-ico="tv" data-ico-size="22"></span></div>
                 <div>
                   <h3 data-i18n="scene.console.title">PS5 / Switch（HDMI接続）配信</h3>
                   <span class="badge" data-i18n="scene.console.tag">HDMI GAME + MIC + DISCORD</span>
@@ -130,7 +130,7 @@
             <!-- Card 3: Daily Listening / Music & Video -->
             <div class="scene-card" id="scene-card-daily">
               <div class="scene-card-head">
-                <div class="scene-icon">🎧</div>
+                <div class="scene-icon"><span class="ico" data-ico="headphones" data-ico-size="22"></span></div>
                 <div>
                   <h3 data-i18n="scene.daily.title">普段使い・音楽 / 動画鑑賞</h3>
                   <span class="badge" data-i18n="scene.daily.tag">PLAYBACK &amp; MONITOR</span>
@@ -205,14 +205,15 @@
             <span class="chain-node">HP / SP OUT</span>
           </div>
           <div class="auto-eq-bar">
-            <button class="btn-mini btn-fft" id="btn-fft-playback">📊 FFT Spectrum: OFF</button>
+            <button class="btn-mini btn-fft btn-ico" id="btn-fft-playback"><span class="ico" data-ico="activity"></span><span>FFT Spectrum: OFF</span></button>
             <select class="mini-select" id="autoeq-playback-profile">
               <option value="flat">Studio Flat (フラット補正)</option>
               <option value="hifi">Hi-Fi Music (音楽ドンシャリ)</option>
               <option value="fps">FPS Footsteps (足音重視)</option>
             </select>
-            <button class="btn-mini btn-primary" id="btn-autoeq-mon">✨ Monitor Auto-EQ (3s)</button>
-            <button class="btn-mini btn-primary" id="btn-autoeq-game">✨ Game 10B Auto-EQ (3s)</button>
+            <button class="btn-mini btn-primary btn-ico" id="btn-autoeq-mon"><span class="ico" data-ico="sparkles"></span><span>Monitor Auto-EQ (3s)</span></button>
+            <button class="btn-mini btn-primary btn-ico" id="btn-autoeq-game"><span class="ico" data-ico="sparkles"></span><span>Game 10B Auto-EQ (3s)</span></button>
+            <button class="btn-mini btn-primary btn-ico" id="btn-room-calib" title="スピーカーからテストトーンを鳴らしマイクで測定して部屋の音響をフラット補正"><span class="ico" data-ico="radio"></span><span>ルーム音響フラット化</span></button>
           </div>
         </div>
 
@@ -238,7 +239,7 @@
           <div class="panel-header">
             <h2>GAME 10-BAND PARAMETRIC EQ <span class="badge">ZERO-LATENCY 10-BAND (+4B MONITOR = 14-BAND)</span></h2>
             <div class="panel-controls">
-              <button class="btn-mini btn-primary" id="btn-14band-on">⚡ 14-Band 直列ON</button>
+              <button class="btn-mini btn-primary btn-ico" id="btn-14band-on"><span class="ico" data-ico="zap"></span><span>14-Band 直列ON</span></button>
               <label class="inline-switch"><input type="checkbox" data-addr="157" /><span>Game FX Master</span></label>
               <label class="inline-switch"><input type="checkbox" data-addr="213" /><span>Game EQ Active</span></label>
               <button class="btn-mini" id="btn-game-eq-flat">Flat (0 dB)</button>
@@ -323,13 +324,13 @@
           <div class="panel-header">
             <h2>MIC 4-BAND PARAMETRIC EQ <span class="badge">DRAG POINTS / SCROLL FOR Q</span></h2>
             <div class="panel-controls">
-              <button class="btn-mini btn-fft" id="btn-fft-mic">📊 Mic FFT: OFF</button>
+              <button class="btn-mini btn-fft btn-ico" id="btn-fft-mic"><span class="ico" data-ico="activity"></span><span>Mic FFT: OFF</span></button>
               <select class="mini-select" id="autoeq-mic-profile">
                 <option value="voice-clear">Broadcast Clear (クリア配信声)</option>
                 <option value="voice-warm">Warm Radio (暖かみラジオ声)</option>
                 <option value="flat">Studio Flat (フラット補正)</option>
               </select>
-              <button class="btn-mini btn-primary" id="btn-autoeq-mic">✨ Mic Auto-EQ (3s)</button>
+              <button class="btn-mini btn-primary btn-ico" id="btn-autoeq-mic"><span class="ico" data-ico="sparkles"></span><span>Mic Auto-EQ (3s)</span></button>
               <label class="inline-switch"><input type="checkbox" data-addr="17" /><span>EQ Active</span></label>
               <label class="inline-switch"><input type="checkbox" data-addr="292" /><span>Band 1 Shelf</span></label>
               <label class="inline-switch"><input type="checkbox" data-addr="295" /><span>Band 4 Shelf</span></label>
@@ -379,19 +380,19 @@
             <div class="panel-header">
               <h2>16-PAD ROLLING SAMPLER <span class="badge">15s RING BUFFER</span></h2>
               <div class="panel-controls">
-                <button class="btn-mini btn-rec" id="btn-roll-playback">🔴 再生音15秒録音: OFF</button>
-                <button class="btn-mini btn-rec" id="btn-roll-mic">🎤 マイク15秒録音: OFF</button>
-                <button class="btn-mini btn-primary" id="btn-load-kit">⚡ 内蔵キット装填</button>
-                <button class="btn-mini" id="btn-sampler-stop-all">⏹ 全停止</button>
+                <button class="btn-mini btn-rec btn-ico" id="btn-roll-playback"><span class="ico" data-ico="record"></span><span>再生音15秒録音: OFF</span></button>
+                <button class="btn-mini btn-rec btn-ico" id="btn-roll-mic"><span class="ico" data-ico="mic"></span><span>マイク15秒録音: OFF</span></button>
+                <button class="btn-mini btn-primary btn-ico" id="btn-load-kit"><span class="ico" data-ico="zap"></span><span>内蔵キット装填</span></button>
+                <button class="btn-mini btn-ico" id="btn-sampler-stop-all"><span class="ico" data-ico="stop"></span><span>全停止</span></button>
               </div>
             </div>
 
             <div class="capture-action-bar">
               <span class="muted-label">選択中: <strong id="sel-pad-badge">PAD 1</strong></span>
-              <button class="btn-mini btn-primary" id="btn-cap-2s">✂️ 直近2秒を録る</button>
-              <button class="btn-mini btn-primary" id="btn-cap-5s">✂️ 直近5秒を録る</button>
-              <button class="btn-mini btn-primary" id="btn-cap-10s">✂️ 直近10秒を録る</button>
-              <label class="btn-mini file-pick-btn">📁 WAV/MP3読込<input type="file" id="sampler-file-input" accept="audio/*" hidden /></label>
+              <button class="btn-mini btn-primary btn-ico" id="btn-cap-2s"><span class="ico" data-ico="scissors"></span><span>直近2秒を録る</span></button>
+              <button class="btn-mini btn-primary btn-ico" id="btn-cap-5s"><span class="ico" data-ico="scissors"></span><span>直近5秒を録る</span></button>
+              <button class="btn-mini btn-primary btn-ico" id="btn-cap-10s"><span class="ico" data-ico="scissors"></span><span>直近10秒を録る</span></button>
+              <label class="btn-mini file-pick-btn btn-ico"><span class="ico" data-ico="folder"></span><span>WAV/MP3読込</span><input type="file" id="sampler-file-input" accept="audio/*" hidden /></label>
               <label class="inline-switch" style="margin-left:auto"><input type="checkbox" id="sampler-kbd-enable" checked /><span>キーボード演奏 (1-4/Q-R/A-F/Z-V)</span></label>
             </div>
 
@@ -401,10 +402,10 @@
             <div class="pad-editor" id="pad-editor">
               <div class="pad-editor-row">
                 <input type="text" class="pad-name-input" id="pad-edit-name" placeholder="パッド名" />
-                <button class="btn-mini" id="pad-edit-loop">🔁 Loop: OFF</button>
-                <button class="btn-mini" id="pad-edit-rev">◀ Reverse: OFF</button>
-                <button class="btn-mini" id="pad-edit-trim">✂️ 無音トリム</button>
-                <button class="btn-mini" id="pad-edit-clear">🗑 クリア</button>
+                <button class="btn-mini btn-ico" id="pad-edit-loop"><span class="ico" data-ico="repeat"></span><span>Loop: OFF</span></button>
+                <button class="btn-mini btn-ico" id="pad-edit-rev"><span class="ico" data-ico="rewind"></span><span>Reverse: OFF</span></button>
+                <button class="btn-mini btn-ico" id="pad-edit-trim"><span class="ico" data-ico="scissors"></span><span>無音トリム</span></button>
+                <button class="btn-mini btn-ico" id="pad-edit-clear"><span class="ico" data-ico="trash"></span><span>クリア</span></button>
               </div>
               <div class="pad-editor-sliders">
                 <div class="param-row">
@@ -424,8 +425,8 @@
             <div class="panel-header">
               <h2>鼻歌リアルタイム楽器シンセ <span class="badge">HUM-TO-INSTRUMENT</span></h2>
               <div class="panel-controls">
-                <button class="btn-mini btn-rec" id="btn-hum-rec-pad" title="鼻歌・リフ演奏を直接録音して左の選択パッドへ格納">🔴 パッドへ録音</button>
-                <button class="btn-action btn-primary" id="btn-hum-toggle">🎤 鼻歌演奏 START</button>
+                <button class="btn-mini btn-rec btn-ico" id="btn-hum-rec-pad" title="鼻歌・リフ演奏を直接録音して左の選択パッドへ格納"><span class="ico" data-ico="record"></span><span>パッドへ録音</span></button>
+                <button class="btn-action btn-primary btn-ico" id="btn-hum-toggle"><span class="ico" data-ico="mic"></span><span>鼻歌演奏 START</span></button>
               </div>
             </div>
 
@@ -438,11 +439,11 @@
             </div>
 
             <div class="inst-grid" id="hum-inst-grid">
-              <button class="inst-btn active" data-inst="guitar">🎸 エレキギター</button>
-              <button class="inst-btn" data-inst="piano">🎹 ピアノ</button>
-              <button class="inst-btn" data-inst="ymo">🎛️ YMOシンセ</button>
-              <button class="inst-btn" data-inst="bass">🎸 シンセベース</button>
-              <button class="inst-btn" data-inst="chip">👾 8-bit</button>
+              <button class="inst-btn btn-ico active" data-inst="guitar"><span class="ico" data-ico="guitar"></span><span>エレキギター</span></button>
+              <button class="inst-btn btn-ico" data-inst="piano"><span class="ico" data-ico="piano"></span><span>ピアノ</span></button>
+              <button class="inst-btn btn-ico" data-inst="ymo"><span class="ico" data-ico="sliders"></span><span>YMOシンセ</span></button>
+              <button class="inst-btn btn-ico" data-inst="bass"><span class="ico" data-ico="bass"></span><span>スラップベース</span></button>
+              <button class="inst-btn btn-ico" data-inst="chip"><span class="ico" data-ico="cpu"></span><span>8-bit</span></button>
             </div>
 
             <div class="hum-controls-grid">
@@ -482,12 +483,12 @@
             <div class="mini-piano-wrap">
               <div class="preset-section-title" style="margin-bottom:6px">1ボタン・オリジナル自動リフ（著作権フリー / キー＆楽器連動）</div>
               <div class="riff-bar" id="hum-riff-bar">
-                <button class="btn-mini btn-primary" data-riff="rock">🔥 Hard Rock</button>
-                <button class="btn-mini btn-primary" data-riff="shred">⚡ Shred Solo</button>
-                <button class="btn-mini btn-primary" data-riff="blues">🎸 Blues Lick</button>
-                <button class="btn-mini btn-primary" data-riff="techno">🎛️ Techno Seq</button>
+                <button class="btn-mini btn-primary btn-ico" data-riff="rock"><span class="ico" data-ico="flame"></span><span>Hard Rock</span></button>
+                <button class="btn-mini btn-primary btn-ico" data-riff="shred"><span class="ico" data-ico="zap"></span><span>Shred Solo</span></button>
+                <button class="btn-mini btn-primary btn-ico" data-riff="blues"><span class="ico" data-ico="guitar"></span><span>Blues Lick</span></button>
+                <button class="btn-mini btn-primary btn-ico" data-riff="techno"><span class="ico" data-ico="sliders"></span><span>Techno Seq</span></button>
                 <label class="inline-switch"><input type="checkbox" id="hum-riff-loop" /><span>Loop</span></label>
-                <button class="btn-mini" id="btn-riff-stop">⏹ 停止</button>
+                <button class="btn-mini btn-ico" id="btn-riff-stop"><span class="ico" data-ico="stop"></span><span>停止</span></button>
               </div>
               <div class="preset-section-title" style="margin:8px 0 6px">LIVE KEYBOARD（クリックでも音色テスト可能）</div>
               <div class="mini-piano" id="hum-mini-piano"></div>
@@ -546,11 +547,26 @@
       </section>
     </main>
 
+    <!-- Bottom Always-On Compact 60fps Mini Spectrum Analyzer Bar -->
+    <footer class="spectrum-footer" id="spectrum-footer">
+      <div class="spec-foot-left">
+        <span class="spec-dot" id="footer-fft-dot"></span>
+        <span class="spec-foot-title">LIVE SPECTRUM</span>
+      </div>
+      <div class="spec-foot-canvas-wrap">
+        <canvas id="mini-spectrum-canvas"></canvas>
+      </div>
+      <div class="spec-foot-right">
+        <button class="btn-mini btn-fft btn-ico" id="btn-fft-footer"><span class="ico" data-ico="activity"></span><span>FFT: ON</span></button>
+      </div>
+    </footer>
+
     <!-- Toast notification -->
     <div class="toast hidden" id="toast"></div>
   </div>
 
   <script src="vendor/soundfont-player.min.js"></script>
+  <script src="icons.js"></script>
   <script src="i18n.js"></script>
   <script src="eq-canvas.js"></script>
   <script src="audio-analyzer.js"></script>

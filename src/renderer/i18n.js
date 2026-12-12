@@ -20,10 +20,10 @@ const I18N_DICT = {
     'btn.save': '本体に保存',
     'btn.reset': 'リセット',
     'btn.reconnect': '再接続',
-    'conn.connecting': 'Yamaha ZG01 に接続中...',
+    'conn.connecting': 'Yamaha ZG01 / ZG02 に接続中...',
     'conn.connected': '接続中: {name} (USB Bulk)',
-    'conn.disconnected': '未接続 — Yamaha ZG01 を接続してください',
-    'notice.official': '⚠️ 公式 <strong>Yamaha ZG Controller</strong> が起動中です。パラメータ書き込みは動作しますが、VUメーターや同期をこのアプリで使うには公式アプリを終了してください。',
+    'conn.disconnected': 'Standalone Mode (ZG未接続 — サンプラー・鼻歌・FFT利用可)',
+    'notice.official': '公式 <strong>Yamaha ZG Controller</strong> が起動中です。パラメータ書き込みは動作しますが、VUメーターや同期をこのアプリで使うには公式アプリを終了してください。',
     'btn.recheck': '再確認',
 
     // かんたん設定タブ
@@ -98,10 +98,10 @@ const I18N_DICT = {
     'btn.save': 'Save to ZG01',
     'btn.reset': 'Reset',
     'btn.reconnect': 'Reconnect',
-    'conn.connecting': 'Connecting to Yamaha ZG01...',
+    'conn.connecting': 'Connecting to Yamaha ZG01 / ZG02...',
     'conn.connected': 'Connected: {name} (USB Bulk)',
-    'conn.disconnected': 'Disconnected — Connect Yamaha ZG01',
-    'notice.official': '⚠️ Official <strong>Yamaha ZG Controller</strong> is running. Writes work, but close it to receive live VU meters and state sync here.',
+    'conn.disconnected': 'Standalone Mode (No ZG — Sampler, Hum Synth & FFT ready)',
+    'notice.official': 'Official <strong>Yamaha ZG Controller</strong> is running. Writes work, but close it to receive live VU meters and state sync here.',
     'btn.recheck': 'Recheck',
 
     'quick.header': 'ONE-CLICK STREAMING & SCENE SETUP',

@@ -12,6 +12,7 @@ class ZgAudioAnalyzer {
     this.mic = { ctx: null, stream: null, analyser: null, data: null, active: false };
     this.playbackCanvases = [];
     this.micCanvases = [];
+    this.playbackListeners = [];
     this.rafId = null;
   }
 
@@ -21,6 +22,10 @@ class ZgAudioAnalyzer {
 
   attachMicCanvases(canvases) {
     this.micCanvases = canvases.filter(Boolean);
+  }
+
+  attachPlaybackListener(fn) {
+    if (typeof fn === 'function') this.playbackListeners.push(fn);
   }
 
   /** Windows システム再生音（WASAPI ループバック）の FFT 解析を開始 */
@@ -57,6 +62,7 @@ class ZgAudioAnalyzer {
     if (this.playback.ctx) this.playback.ctx.close().catch(() => {});
     this.playback = { ctx: null, stream: null, analyser: null, data: null, active: false };
     this.playbackCanvases.forEach((c) => c.setSpectrum(null));
+    this.playbackListeners.forEach((fn) => fn(null, 48000));
     this._maybeStopLoop();
   }
 
@@ -117,6 +123,7 @@ class ZgAudioAnalyzer {
         this.playback.analyser.getFloatFrequencyData(this.playback.data);
         const sr = this.playback.ctx.sampleRate;
         this.playbackCanvases.forEach((c) => c.setSpectrum(this.playback.data, sr));
+        this.playbackListeners.forEach((fn) => fn(this.playback.data, sr));
       }
       if (this.mic.active && this.mic.analyser) {
         this.mic.analyser.getFloatFrequencyData(this.mic.data);
@@ -248,6 +255,204 @@ class ZgAudioAnalyzer {
       };
     });
   }
+
+  /**
+   * リスニングルーム音響自動フラット化 ＆ 左右分離バランス測定
+   * 1. 左スピーカー単体 / 右スピーカー単体 (1kHz) を鳴らして L/R 音量差を計測
+   * 2. 10周波数のテストトーンを順次再生 → マイク測定 → 逆特性EQ算出
+   * @param {Array<{freq:number, gainAddr:number}>} bands
+   * @param {(info:{phase:string, index?:number, total?:number, freq?:number})=>void} onStep
+   */
+  async runRoomCalibration(bands, onStep) {
+    if (!this.mic.active) {
+      await this.startMic();
+    }
+    const micSlot = this.mic;
+    const bins = micSlot.analyser.frequencyBinCount;
+    const sr = micSlot.ctx.sampleRate;
+    const nyquist = sr / 2;
+
+    // テストトーン再生用の独立 AudioContext（安全な音量 -16dBFS でサイン波を鳴らす）
+    const outCtx = new AudioContext({ sampleRate: 48000 });
+
+    const measureTone = async (freq, pan = 0) => {
+      const osc = outCtx.createOscillator();
+      const gain = outCtx.createGain();
+      const panner = outCtx.createStereoPanner();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      panner.pan.value = pan;
+
+      const now = outCtx.currentTime;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.16, now + 0.05);
+      gain.gain.setValueAtTime(0.16, now + 0.33);
+      gain.gain.linearRampToValueAtTime(0.0001, now + 0.39);
+
+      osc.connect(gain);
+      gain.connect(panner);
+      panner.connect(outCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.40);
+
+      await new Promise((r) => setTimeout(r, 110));
+      const targetBin = Math.max(1, Math.min(bins - 2, Math.round((freq / nyquist) * bins)));
+      const span = Math.max(1, Math.round(targetBin * 0.06));
+      let sumDb = 0;
+      const reads = 4;
+      for (let k = 0; k < reads; k++) {
+        micSlot.analyser.getFloatFrequencyData(micSlot.data);
+        let peak = -100;
+        for (let b = Math.max(1, targetBin - span); b <= Math.min(bins - 1, targetBin + span); b++) {
+          if (micSlot.data[b] > peak) peak = micSlot.data[b];
+        }
+        sumDb += peak;
+        await new Promise((r) => setTimeout(r, 45));
+      }
+      await new Promise((r) => setTimeout(r, 120));
+      return sumDb / reads;
+    };
+
+    let leftDb = -100;
+    let rightDb = -100;
+    const measuredDb = [];
+
+    try {
+      // Phase A: 左右分離バランス測定 (L単体 / R単体 @ 1kHz)
+      if (onStep) onStep({ phase: 'L', freq: 1000 });
+      leftDb = await measureTone(1000, -1);
+
+      if (onStep) onStep({ phase: 'R', freq: 1000 });
+      rightDb = await measureTone(1000, 1);
+
+      // Phase B: 10バンド周波数特性測定 (ステレオ)
+      for (let i = 0; i < bands.length; i++) {
+        const freq = Math.max(35, Math.min(16000, bands[i].freq));
+        if (onStep) onStep({ phase: 'EQ', index: i + 1, total: bands.length, freq });
+        measuredDb.push(await measureTone(freq, 0));
+      }
+    } finally {
+      outCtx.close().catch(() => {});
+    }
+
+    const maxMeasured = Math.max(leftDb, rightDb, ...measuredDb);
+    if (maxMeasured < -76) {
+      throw new Error('マイクでテストトーンが検出できませんでした。スピーカー音量とマイク入力を確認してください。');
+    }
+
+    // L/R バランス差と推奨レベル（Windows サウンド設定 L/R % の目安）を算出
+    const lrDiffDb = Math.round((leftDb - rightDb) * 10) / 10; // 正: Lが大きい, 負: Rが大きい
+    const linearRatio = Math.pow(10, -Math.abs(lrDiffDb) / 20);
+    const recLeftPct = lrDiffDb > 0.3 ? Math.max(40, Math.round(100 * linearRatio)) : 100;
+    const recRightPct = lrDiffDb < -0.3 ? Math.max(40, Math.round(100 * linearRatio)) : 100;
+
+    // 10バンドの平均音圧を 0dB 基準として逆特性（フラット化補正）を算出
+    const mean = measuredDb.reduce((a, b) => a + b, 0) / measuredDb.length;
+    const eqResults = bands.map((b, i) => {
+      const diff = (mean - measuredDb[i]) * 0.7;
+      const clampedDb = Math.max(-9.0, Math.min(7.5, Math.round(diff * 10) / 10));
+      return {
+        address: b.gainAddr,
+        userValue: Math.round(clampedDb * 10),
+        db: clampedDb,
+        measured: measuredDb[i],
+      };
+    });
+
+    return {
+      eqResults,
+      balance: {
+        leftDb: Math.round(leftDb * 10) / 10,
+        rightDb: Math.round(rightDb * 10) / 10,
+        diffDb: lrDiffDb,
+        recLeftPct,
+        recRightPct,
+      },
+    };
+  }
 }
 
 window.ZgAudioAnalyzer = ZgAudioAnalyzer;
+
+/**
+ * 画面下部に常時表示するコンパクト 60fps ミニ・スペクトラムアナライザ (64バンド対数バー)
+ */
+class MiniSpectrumBar {
+  constructor(canvas, barCount = 64) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.barCount = barCount;
+    this.peaks = new Float32Array(barCount).fill(0);
+    this.levels = new Float32Array(barCount).fill(0);
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  resize() {
+    if (!this.canvas || !this.canvas.parentElement) return;
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    this.width = Math.max(200, rect.width);
+    this.height = Math.max(28, rect.height);
+    this.canvas.width = Math.round(this.width * dpr);
+    this.canvas.height = Math.round(this.height * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.draw(null);
+  }
+
+  draw(floatDbArray, sampleRate = 48000) {
+    const ctx = this.ctx;
+    if (!ctx || !this.width) return;
+    ctx.clearRect(0, 0, this.width, this.height);
+
+    const n = this.barCount;
+    const gap = 2;
+    const barW = Math.max(2, (this.width - gap * (n - 1)) / n);
+    const minF = 30;
+    const maxF = 18000;
+    const nyquist = sampleRate / 2;
+
+    for (let i = 0; i < n; i++) {
+      let norm = 0;
+      if (floatDbArray && floatDbArray.length > 0) {
+        const f0 = minF * Math.pow(maxF / minF, i / n);
+        const f1 = minF * Math.pow(maxF / minF, (i + 1) / n);
+        const b0 = Math.max(1, Math.floor((f0 / nyquist) * floatDbArray.length));
+        const b1 = Math.min(floatDbArray.length - 1, Math.max(b0, Math.ceil((f1 / nyquist) * floatDbArray.length)));
+        let maxDb = -100;
+        for (let b = b0; b <= b1; b++) {
+          if (floatDbArray[b] > maxDb) maxDb = floatDbArray[b];
+        }
+        norm = Math.max(0, Math.min(1, (maxDb + 86) / 76));
+      }
+      // 滑らかな立ち上がり・減衰
+      this.levels[i] = norm > this.levels[i] ? norm : Math.max(0, this.levels[i] * 0.86);
+      if (this.levels[i] > this.peaks[i]) {
+        this.peaks[i] = this.levels[i];
+      } else {
+        this.peaks[i] = Math.max(0, this.peaks[i] - 0.015);
+      }
+
+      const x = i * (barW + gap);
+      const barH = Math.max(2, this.levels[i] * (this.height - 4));
+      const y = this.height - barH;
+
+      // 周波数帯域に応じてエメラルド → シアン → アンバーへ美しく変化
+      const grad = ctx.createLinearGradient(0, this.height, 0, 2);
+      grad.addColorStop(0, '#10b981');
+      grad.addColorStop(0.65, '#38bdf8');
+      grad.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = this.levels[i] > 0.02 ? grad : 'rgba(56, 189, 248, 0.14)';
+      ctx.fillRect(x, y, barW, barH);
+
+      // ピークホールドドット
+      if (this.peaks[i] > 0.04) {
+        const py = Math.max(1, this.height - this.peaks[i] * (this.height - 4) - 2);
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.8)';
+        ctx.fillRect(x, py, barW, 1.5);
+      }
+    }
+  }
+}
+
+window.MiniSpectrumBar = MiniSpectrumBar;
