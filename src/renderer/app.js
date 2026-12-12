@@ -904,6 +904,8 @@
       name: 'OFF（通常ボイス）',
       sub: '全Voice FXをバイパス',
       params: [
+        { address: 44, userValue: 0 }, // Preset Voice Master OFF
+        { address: 45, userValue: 0 },
         { address: 47, userValue: 0 }, // Voice Transformer OFF
         { address: 59, userValue: 0 }, // Voice FX OFF
         { address: 66, userValue: 0 }, // Voice Reverb OFF
@@ -914,6 +916,7 @@
       name: '男子 → 女子（自然め）',
       sub: 'Transpose +6 / Formant +18',
       params: [
+        { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, // Voice FX Master & Stream FX ON
         { address: 47, userValue: 1 }, { address: 48, userValue: 0 },
         { address: 49, userValue: 70 }, { address: 50, userValue: 82 },
         { address: 51, userValue: 127 }, { address: 52, userValue: 64 },
@@ -926,6 +929,7 @@
       name: '男子 → 高音カワボ',
       sub: 'Transpose +10 / Formant +30',
       params: [
+        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
         { address: 47, userValue: 1 }, { address: 48, userValue: 0 },
         { address: 49, userValue: 74 }, { address: 50, userValue: 94 },
         { address: 51, userValue: 127 }, { address: 52, userValue: 68 },
@@ -938,6 +942,7 @@
       name: '女子 → 男子（低音イケボ）',
       sub: 'Transpose -6 / Formant -18',
       params: [
+        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
         { address: 47, userValue: 1 }, { address: 48, userValue: 0 },
         { address: 49, userValue: 58 }, { address: 50, userValue: 46 },
         { address: 51, userValue: 127 }, { address: 52, userValue: 64 },
@@ -949,6 +954,7 @@
       name: 'テクノ / YMOボコーダー風',
       sub: '5度2ボイス和音 + Radio + Reverb',
       params: [
+        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
         { address: 47, userValue: 1 }, { address: 48, userValue: 1 }, // Pitch Mode
         { address: 53, userValue: 64 }, { address: 54, userValue: 76 }, { address: 55, userValue: 118 }, // Pitch1: 原音+微デチューン
         { address: 56, userValue: 71 }, { address: 57, userValue: 64 }, { address: 58, userValue: 96 },  // Pitch2: +7半音(5度)
@@ -962,6 +968,7 @@
       name: 'クラフトワーク風 Robot',
       sub: '低音2ボイス + 高速Tremolo機械感',
       params: [
+        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
         { address: 47, userValue: 1 }, { address: 48, userValue: 1 }, // Pitch Mode
         { address: 53, userValue: 59 }, { address: 54, userValue: 64 }, { address: 55, userValue: 120 }, // Pitch1: -5半音
         { address: 56, userValue: 52 }, { address: 57, userValue: 64 }, { address: 58, userValue: 92 },  // Pitch2: -1オクターブ
@@ -975,6 +982,7 @@
       name: '無線 / ラジオボイス',
       sub: 'Radio Cutoff + Drive + LPF',
       params: [
+        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
         { address: 47, userValue: 0 },
         { address: 59, userValue: 1 }, { address: 60, userValue: 0 },
         { address: 61, userValue: 78 }, { address: 62, userValue: 16 }, { address: 63, userValue: 44 },
@@ -986,6 +994,7 @@
       name: 'カラオケ / ホールリバーブ',
       sub: 'Voice Reverb Hall + Wet 64',
       params: [
+        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
         { address: 47, userValue: 0 }, { address: 59, userValue: 0 },
         { address: 66, userValue: 1 }, { address: 67, userValue: 64 },
         { address: 68, userValue: 0 }, { address: 69, userValue: 34 }, { address: 70, userValue: 20 },
@@ -1273,14 +1282,27 @@
   const dspMeterOut = document.getElementById('dsp-meter-out');
   const dspMeterOutVal = document.getElementById('dsp-meter-out-val');
 
+  let lastHwMeterTs = 0;
+
   window.zg01.onMeters((m) => {
+    lastHwMeterTs = Date.now();
     // Stream Mix vertical stereo strips
+    // MIC ストリップ (0/1) は Stream Send フェーダーが 0 のときでも入力が確認できるよう micIn / micOut もフォールバック表示
     for (let i = 0; i < 8; i++) {
       const dom = meterDom[`stream_${i}`];
       const ch = m.streamMix[i];
       if (dom && ch) {
-        dom.fill.style.height = `${dbToPct(ch.db).toFixed(1)}%`;
-        dom.peak.style.bottom = `${dbToPct(ch.peakDb).toFixed(1)}%`;
+        let db = ch.db;
+        let peakDb = ch.peakDb;
+        if (i === 0 && m.micIn) {
+          db = Math.max(db, m.micIn.db);
+          peakDb = Math.max(peakDb, m.micIn.peakDb);
+        } else if (i === 1 && m.micOut) {
+          db = Math.max(db, m.micOut.db);
+          peakDb = Math.max(peakDb, m.micOut.peakDb);
+        }
+        dom.fill.style.height = `${dbToPct(db).toFixed(1)}%`;
+        dom.peak.style.bottom = `${dbToPct(peakDb).toFixed(1)}%`;
       }
     }
 
@@ -1347,10 +1369,73 @@
   btnFftPlayback.addEventListener('click', () => togglePlaybackFft(false));
   btnFftFooter.addEventListener('click', () => togglePlaybackFft(false));
 
-  // 起動時にデフォルトで FFT Spectrum を自動 ON にする
+  // 起動時にデフォルトで FFT Spectrum（再生音）＆ マイクメーターを自動 ON にする
   setTimeout(() => {
     if (!analyzer.playback.active) togglePlaybackFft(true);
+    if (!analyzer.mic.active) {
+      analyzer.startMic().then(() => {
+        btnFftMic.classList.add('active');
+        btnFftMic.innerHTML = `${window.zgIcon('activity')}<span>Mic FFT: ON</span>`;
+      }).catch(() => {});
+    }
   }, 500);
+
+  // ハードウェア 20Hz メーターが未着/休止中のときは、Web Audio 60fps RMS で全VUメーターをリアルタイム駆動
+  let peakMicHold = -120;
+  let peakPlayHold = -120;
+  analyzer.attachLevelListener(({ playbackDb, micDb }) => {
+    if (Date.now() - lastHwMeterTs < 1000) return; // ハードウェアメーターが生きている間はそちらを優先
+
+    if (micDb !== null) {
+      peakMicHold = micDb > peakMicHold ? micDb : Math.max(-120, peakMicHold - 0.6);
+      const pct = dbToPct(micDb).toFixed(1);
+      const pkPct = dbToPct(peakMicHold).toFixed(1);
+      for (const idx of [0, 1]) {
+        const dom = meterDom[`stream_${idx}`];
+        if (dom) {
+          dom.fill.style.height = `${pct}%`;
+          dom.peak.style.bottom = `${pkPct}%`;
+        }
+      }
+      ['micIn', 'micOut'].forEach((k) => {
+        const dom = meterDom[k];
+        if (dom) { dom.fill.style.width = `${pct}%`; dom.valEl.textContent = fmtDb(micDb); }
+      });
+      dspMeterIn.style.width = `${pct}%`;
+      dspMeterInVal.textContent = fmtDb(micDb);
+      dspMeterOut.style.width = `${pct}%`;
+      dspMeterOutVal.textContent = fmtDb(micDb);
+    }
+
+    if (playbackDb !== null) {
+      peakPlayHold = playbackDb > peakPlayHold ? playbackDb : Math.max(-120, peakPlayHold - 0.6);
+      const pct = dbToPct(playbackDb).toFixed(1);
+      const pkPct = dbToPct(peakPlayHold).toFixed(1);
+      for (const idx of [4, 5]) {
+        const dom = meterDom[`stream_${idx}`];
+        if (dom) {
+          dom.fill.style.height = `${pct}%`;
+          dom.peak.style.bottom = `${pkPct}%`;
+        }
+      }
+      ['pcIn', 'gameMix'].forEach((k) => {
+        const dom = meterDom[k];
+        if (dom) { dom.fill.style.width = `${pct}%`; dom.valEl.textContent = fmtDb(playbackDb); }
+      });
+    }
+
+    // STREAM OUT (6/7) は MIC と GAME の合成目安を表示
+    const sumDb = Math.max(micDb ?? -120, playbackDb ?? -120);
+    const sumPct = dbToPct(sumDb).toFixed(1);
+    const sumPk = dbToPct(Math.max(peakMicHold, peakPlayHold)).toFixed(1);
+    for (const idx of [6, 7]) {
+      const dom = meterDom[`stream_${idx}`];
+      if (dom) {
+        dom.fill.style.height = `${sumPct}%`;
+        dom.peak.style.bottom = `${sumPk}%`;
+      }
+    }
+  });
 
   const btnFftMic = document.getElementById('btn-fft-mic');
   btnFftMic.addEventListener('click', async () => {

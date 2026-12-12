@@ -13,6 +13,7 @@ class ZgAudioAnalyzer {
     this.playbackCanvases = [];
     this.micCanvases = [];
     this.playbackListeners = [];
+    this.levelListeners = [];
     this.rafId = null;
   }
 
@@ -26,6 +27,19 @@ class ZgAudioAnalyzer {
 
   attachPlaybackListener(fn) {
     if (typeof fn === 'function') this.playbackListeners.push(fn);
+  }
+
+  attachLevelListener(fn) {
+    if (typeof fn === 'function') this.levelListeners.push(fn);
+  }
+
+  _calcRmsDb(analyser, buf) {
+    analyser.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    const rms = Math.sqrt(sum / buf.length);
+    if (rms < 1e-6) return -120;
+    return Math.max(-120, Math.min(0, 20 * Math.log10(rms)));
   }
 
   /** Windows システム再生音（WASAPI ループバック）の FFT 解析を開始 */
@@ -51,6 +65,7 @@ class ZgAudioAnalyzer {
       stream,
       analyser,
       data: new Float32Array(analyser.frequencyBinCount),
+      timeData: new Float32Array(analyser.fftSize),
       active: true,
     };
     this._ensureLoop();
@@ -102,6 +117,7 @@ class ZgAudioAnalyzer {
       stream,
       analyser,
       data: new Float32Array(analyser.frequencyBinCount),
+      timeData: new Float32Array(analyser.fftSize),
       active: true,
     };
     this._ensureLoop();
@@ -119,16 +135,23 @@ class ZgAudioAnalyzer {
   _ensureLoop() {
     if (this.rafId !== null) return;
     const tick = () => {
+      let playbackDb = null;
+      let micDb = null;
       if (this.playback.active && this.playback.analyser) {
         this.playback.analyser.getFloatFrequencyData(this.playback.data);
         const sr = this.playback.ctx.sampleRate;
         this.playbackCanvases.forEach((c) => c.setSpectrum(this.playback.data, sr));
         this.playbackListeners.forEach((fn) => fn(this.playback.data, sr));
+        if (this.playback.timeData) playbackDb = this._calcRmsDb(this.playback.analyser, this.playback.timeData);
       }
       if (this.mic.active && this.mic.analyser) {
         this.mic.analyser.getFloatFrequencyData(this.mic.data);
         const sr = this.mic.ctx.sampleRate;
         this.micCanvases.forEach((c) => c.setSpectrum(this.mic.data, sr));
+        if (this.mic.timeData) micDb = this._calcRmsDb(this.mic.analyser, this.mic.timeData);
+      }
+      if (this.levelListeners.length > 0 && (playbackDb !== null || micDb !== null)) {
+        this.levelListeners.forEach((fn) => fn({ playbackDb, micDb }));
       }
       this.rafId = requestAnimationFrame(tick);
     };

@@ -53,7 +53,7 @@ const VirtualFree = kernel32.func(
   'bool __stdcall VirtualFree(void *lpAddress, size_t dwSize, uint32 dwFreeType)'
 );
 const RtlMoveMemory = kernel32.func(
-  'void __stdcall RtlMoveMemory(void *Destination, void *Source, size_t Length)'
+  'void __stdcall RtlMoveMemory(uintptr_t Destination, void *Source, size_t Length)'
 );
 const GetLastError = kernel32.func('uint32 __stdcall GetLastError()');
 
@@ -150,6 +150,7 @@ class YsusbTransport extends EventEmitter {
     this.rxBuf = Buffer.alloc(RX_BUF_SIZE);
     this.rxStreamState = { acc: [] };
     this.lastMeterTime = 0;
+    this.txWriteOffset = 0;
     this.rxFailCount = 0;
     this.txFailCount = 0;
   }
@@ -215,6 +216,8 @@ class YsusbTransport extends EventEmitter {
     this.connected = true;
     this.rxFailCount = 0;
     this.txFailCount = 0;
+    this.txWriteOffset = 0;
+    this.lastMeterTime = Date.now();
     this.rxStreamState = { acc: [] };
 
     this.emit('status', { connected: true, deviceInfo: this.deviceInfo });
@@ -222,13 +225,19 @@ class YsusbTransport extends EventEmitter {
     // Start polling RX bulk buffer (25ms -> captures 20Hz meters smoothly)
     this.pollTimer = setInterval(() => this._pollRx(), 25);
 
-    // Send initial keepalive + state read, then periodic keepalive every 1s
+    // 初期化シーケンスをわずかに間隔を空けて確実に送信（メーター配信セッション開始）
     this.sendFrame(protocol.buildKeepaliveFrame());
-    this.sendFrame(protocol.buildDirtyFlagReadFrame(0x08));
-    this.sendFrame(protocol.buildStateReadFrame(0x03));
+    setTimeout(() => { if (this.connected) this.sendFrame(protocol.buildDirtyFlagReadFrame(0x08)); }, 60);
+    setTimeout(() => { if (this.connected) this.sendFrame(protocol.buildStateReadFrame(0x03)); }, 140);
+
+    let keepaliveTicks = 0;
     this.keepaliveTimer = setInterval(() => {
-      if (this.connected) {
-        this.sendFrame(protocol.buildKeepaliveFrame());
+      if (!this.connected) return;
+      this.sendFrame(protocol.buildKeepaliveFrame());
+      keepaliveTicks++;
+      // 3秒以上メーターが届いていない場合は Type-20 State Read を再送してメーターセッションを自動復帰
+      if (keepaliveTicks % 3 === 0 && Date.now() - this.lastMeterTime > 2500) {
+        this.sendFrame(protocol.buildStateReadFrame(0x03));
       }
     }, 1000);
 
@@ -272,15 +281,23 @@ class YsusbTransport extends EventEmitter {
     this._startAutoReconnect();
   }
 
-  /** 生 SysEx バッファを共有メモリにコピーし、IOCTL_WRITE_BULK で送信する */
+  /** 生 SysEx バッファを共有リングバッファの空き位置へコピーし、IOCTL_WRITE_BULK で送信する */
   sendFrame(frame512) {
     if (!this.connected || !this.handle) return false;
     try {
       const len = frame512.length;
-      RtlMoveMemory(this.txMem, frame512, len);
+      if (this.txWriteOffset + len > TX_RING_SIZE) {
+        this.txWriteOffset = 0;
+      }
+      const off = this.txWriteOffset;
+      const dstPtr = koffi.address(this.txMem) + BigInt(off);
+      // 共有バッファ上の該当オフセットへ書き込み（連続送信時の上書き競合を防止）
+      RtlMoveMemory(dstPtr, frame512, len);
+      this.txWriteOffset = (off + Math.max(64, (len + 63) & ~63)) % TX_RING_SIZE;
+
       const writeIn = Buffer.alloc(12);
       writeIn.writeUInt32LE(this.portId, 0);
-      writeIn.writeUInt32LE(0, 4);
+      writeIn.writeUInt32LE(off, 4);
       writeIn.writeUInt32LE(len, 8);
       const writeOut = Buffer.alloc(4);
       const ret = [0];
