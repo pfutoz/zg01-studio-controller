@@ -1197,4 +1197,98 @@
     dspMeterOut.style.width = `${dbToPct(m.micOut.db).toFixed(1)}%`;
     dspMeterOutVal.textContent = fmtDb(m.micOut.db);
   });
+
+  // =========================================================================
+  // リアルタイム 60fps FFT スペクトラム ＆ 3秒 AI オートEQ 連携
+  // =========================================================================
+  const analyzer = new window.ZgAudioAnalyzer();
+  analyzer.attachPlaybackCanvases([monEqCanvas, gameEqCanvas]);
+  analyzer.attachMicCanvases([micEqCanvas]);
+
+  const btnFftPlayback = document.getElementById('btn-fft-playback');
+  btnFftPlayback.addEventListener('click', async () => {
+    if (analyzer.playback.active) {
+      analyzer.stopPlayback();
+      btnFftPlayback.classList.remove('active');
+      btnFftPlayback.textContent = '📊 FFT Spectrum: OFF';
+    } else {
+      try {
+        await analyzer.startPlayback();
+        btnFftPlayback.classList.add('active');
+        btnFftPlayback.textContent = '📊 FFT Spectrum: ON';
+        showToast('Windows 再生音のリアルタイム FFT スペクトラムを開始しました');
+      } catch (e) {
+        showToast(`FFT 開始エラー: ${e.message}`);
+      }
+    }
+  });
+
+  const btnFftMic = document.getElementById('btn-fft-mic');
+  btnFftMic.addEventListener('click', async () => {
+    if (analyzer.mic.active) {
+      analyzer.stopMic();
+      btnFftMic.classList.remove('active');
+      btnFftMic.textContent = '📊 Mic FFT: OFF';
+    } else {
+      try {
+        await analyzer.startMic();
+        btnFftMic.classList.add('active');
+        btnFftMic.textContent = '📊 Mic FFT: ON';
+        showToast('マイク入力のリアルタイム FFT スペクトラムを開始しました');
+      } catch (e) {
+        showToast(`Mic FFT エラー: ${e.message}`);
+      }
+    }
+  });
+
+  // 汎用 3秒オートEQ 実行ヘルパー
+  async function triggerAutoEq(btn, sourceKind, eqDefs, enableAddrs, profileSelectId, label) {
+    const origText = btn.textContent;
+    btn.disabled = true;
+    try {
+      const profile = document.getElementById(profileSelectId).value;
+      const bands = eqDefs.map((b) => ({
+        freq: values[b.freq] ?? 1000,
+        gainAddr: b.gain,
+      }));
+      const results = await analyzer.analyzeAndComputeAutoEq(sourceKind, bands, profile, (pct) => {
+        btn.textContent = `解析中 ${pct}%...`;
+      });
+      // 対象 EQ スイッチも自動で ON にして一括適用
+      const batch = [
+        ...enableAddrs.map((addr) => ({ address: addr, userValue: 1 })),
+        ...results.map((r) => ({ address: r.address, userValue: r.userValue })),
+      ];
+      const res = await window.zg01.setParamsBatch(batch);
+      if (res && res.updates) {
+        Object.entries(res.updates).forEach(([a, v]) => notifyBindings(Number(a), v));
+      }
+      // FFT ボタン表示を同期
+      if (sourceKind === 'playback' && analyzer.playback.active) {
+        btnFftPlayback.classList.add('active');
+        btnFftPlayback.textContent = '📊 FFT Spectrum: ON';
+      } else if (sourceKind === 'mic' && analyzer.mic.active) {
+        btnFftMic.classList.add('active');
+        btnFftMic.textContent = '📊 Mic FFT: ON';
+      }
+      showToast(`✨ ${label} を自動最適化しました！`);
+    } catch (e) {
+      showToast(`Auto-EQ: ${e.message}`);
+    } finally {
+      btn.textContent = origText;
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById('btn-autoeq-mon').addEventListener('click', (e) => {
+    triggerAutoEq(e.currentTarget, 'playback', monEqBandDefs, [238], 'autoeq-playback-profile', 'Monitor 4-Band EQ');
+  });
+
+  document.getElementById('btn-autoeq-game').addEventListener('click', (e) => {
+    triggerAutoEq(e.currentTarget, 'playback', gameEqBandDefs, [157, 213], 'autoeq-playback-profile', 'Game 10-Band EQ');
+  });
+
+  document.getElementById('btn-autoeq-mic').addEventListener('click', (e) => {
+    triggerAutoEq(e.currentTarget, 'mic', micEqBandDefs, [17], 'autoeq-mic-profile', 'Mic 4-Band EQ');
+  });
 })();

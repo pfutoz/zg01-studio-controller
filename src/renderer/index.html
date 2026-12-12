@@ -203,6 +203,16 @@
             <span class="chain-arrow">→</span>
             <span class="chain-node">HP / SP OUT</span>
           </div>
+          <div class="auto-eq-bar">
+            <button class="btn-mini btn-fft" id="btn-fft-playback">📊 FFT Spectrum: OFF</button>
+            <select class="mini-select" id="autoeq-playback-profile">
+              <option value="flat">Studio Flat (フラット補正)</option>
+              <option value="hifi">Hi-Fi Music (音楽ドンシャリ)</option>
+              <option value="fps">FPS Footsteps (足音重視)</option>
+            </select>
+            <button class="btn-mini btn-primary" id="btn-autoeq-mon">✨ Monitor Auto-EQ (3s)</button>
+            <button class="btn-mini btn-primary" id="btn-autoeq-game">✨ Game 10B Auto-EQ (3s)</button>
+          </div>
         </div>
 
         <!-- Monitor 4-Band Parametric EQ (Affects ALL monitor output: HP / SP) -->
@@ -280,6 +290,13 @@
           <div class="panel-header">
             <h2>MIC 4-BAND PARAMETRIC EQ <span class="badge">DRAG POINTS / SCROLL FOR Q</span></h2>
             <div class="panel-controls">
+              <button class="btn-mini btn-fft" id="btn-fft-mic">📊 Mic FFT: OFF</button>
+              <select class="mini-select" id="autoeq-mic-profile">
+                <option value="voice-clear">Broadcast Clear (クリア配信声)</option>
+                <option value="voice-warm">Warm Radio (暖かみラジオ声)</option>
+                <option value="flat">Studio Flat (フラット補正)</option>
+              </select>
+              <button class="btn-mini btn-primary" id="btn-autoeq-mic">✨ Mic Auto-EQ (3s)</button>
               <label class="inline-switch"><input type="checkbox" data-addr="17" /><span>EQ Active</span></label>
               <label class="inline-switch"><input type="checkbox" data-addr="292" /><span>Band 1 Shelf</span></label>
               <label class="inline-switch"><input type="checkbox" data-addr="295" /><span>Band 4 Shelf</span></label>
@@ -377,6 +394,7 @@
 
   <script src="i18n.js"></script>
   <script src="eq-canvas.js"></script>
+  <script src="audio-analyzer.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

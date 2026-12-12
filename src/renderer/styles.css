@@ -1076,6 +1076,30 @@ input[type="range"].h-slider {
   color: var(--cyan);
 }
 
+/* FFT Spectrum & Auto-EQ Bar */
+.auto-eq-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mini-select {
+  background: #0b0e14;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+.btn-fft.active {
+  background: rgba(52, 211, 153, 0.2);
+  border-color: var(--green);
+  color: var(--green);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.25);
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;

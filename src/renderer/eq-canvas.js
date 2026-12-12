@@ -20,10 +20,37 @@ class ParametricEqCanvas {
     this.dragIndex = -1;
     this.hoverIndex = -1;
     this.enabled = true;
+    this.spectrumDb = null;     // リアルタイム FFT dB 配列 (Float32Array)
+    this.spectrumPeakDb = null; // ピークホールド dB 配列
+    this.spectrumSampleRate = 48000;
 
     this._bindEvents();
     this.resize();
     window.addEventListener('resize', () => this.resize());
+  }
+
+  /** リアルタイム FFT スペクトラムデータをセットして再描画する */
+  setSpectrum(floatDbArray, sampleRate = 48000) {
+    this.spectrumSampleRate = sampleRate;
+    if (!floatDbArray) {
+      this.spectrumDb = null;
+      this.spectrumPeakDb = null;
+      this.draw();
+      return;
+    }
+    if (!this.spectrumPeakDb || this.spectrumPeakDb.length !== floatDbArray.length) {
+      this.spectrumPeakDb = new Float32Array(floatDbArray.length).fill(-120);
+    }
+    this.spectrumDb = floatDbArray;
+    for (let i = 0; i < floatDbArray.length; i++) {
+      const v = floatDbArray[i];
+      if (v > this.spectrumPeakDb[i]) {
+        this.spectrumPeakDb[i] = v;
+      } else {
+        this.spectrumPeakDb[i] = Math.max(-120, this.spectrumPeakDb[i] - 0.35);
+      }
+    }
+    this.draw();
   }
 
   setEnabled(enabled) {
@@ -176,6 +203,69 @@ class ParametricEqCanvas {
 
       ctx.fillStyle = d === 0 ? '#94a3b8' : '#64748b';
       ctx.fillText(`${d > 0 ? '+' : ''}${d}`, 35, y + 3);
+    }
+
+    // リアルタイム FFT スペクトラム（FabFilter 風に EQ カーブの背後に重ね描き）
+    if (this.spectrumDb && this.spectrumDb.length > 0) {
+      const padL = 42;
+      const padR = 16;
+      const padT = 16;
+      const padB = 24;
+      const plotW = this.width - padL - padR;
+      const plotH = this.height - padT - padB;
+      const bottomY = padT + plotH;
+      const bins = this.spectrumDb.length;
+      const nyquist = this.spectrumSampleRate / 2;
+      const specMinDb = -90;
+      const specMaxDb = -6;
+      const mapSpecY = (db) => {
+        const n = Math.max(0, Math.min(1, (db - specMinDb) / (specMaxDb - specMinDb)));
+        return bottomY - n * plotH;
+      };
+
+      const pts = [];
+      const peakPts = [];
+      const cols = Math.min(200, Math.floor(plotW / 2));
+      for (let i = 0; i <= cols; i++) {
+        const x = padL + (i / cols) * plotW;
+        const f = this.xToFreq(x);
+        const binF = (f / nyquist) * bins;
+        const idx0 = Math.max(1, Math.min(bins - 1, Math.floor(binF)));
+        const idx1 = Math.min(bins - 1, idx0 + 1);
+        const frac = binF - idx0;
+        const db = this.spectrumDb[idx0] * (1 - frac) + this.spectrumDb[idx1] * frac;
+        const pk = this.spectrumPeakDb[idx0] * (1 - frac) + this.spectrumPeakDb[idx1] * frac;
+        pts.push([x, mapSpecY(db)]);
+        peakPts.push([x, mapSpecY(pk)]);
+      }
+
+      // スペクトラム塗りつぶし（シアン〜パープルの控えめなグラデーション）
+      const grad = ctx.createLinearGradient(0, padT, 0, bottomY);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.32)');
+      grad.addColorStop(0.55, 'rgba(52, 211, 153, 0.18)');
+      grad.addColorStop(1, 'rgba(52, 211, 153, 0.02)');
+
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], bottomY);
+      for (const [x, y] of pts) ctx.lineTo(x, y);
+      ctx.lineTo(pts[pts.length - 1][0], bottomY);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // スペクトラム輪郭線
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      // ピークホールド線
+      ctx.beginPath();
+      peakPts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
     }
 
     // Precompute active biquads

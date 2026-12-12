@@ -6,7 +6,7 @@
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, desktopCapturer, session } = require('electron');
 const { YsusbTransport } = require('./ysusb-transport');
 const protocol = require('./zg01-protocol');
 const { parseZgPresetFile } = require('./zgpreset-parser');
@@ -320,6 +320,20 @@ ipcMain.handle('zg01:import-zgpreset-dialog', async () => {
 });
 
 app.whenReady().then(() => {
+  // Windows システム再生音（WASAPI ループバック）をダイアログ無しで Web Audio API へ渡す設定
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
+      if (sources.length > 0) {
+        callback({ video: sources[0], audio: 'loopback' });
+      } else {
+        callback({});
+      }
+    } catch (_) {
+      callback({});
+    }
+  });
+
   createWindow();
   // Auto-connect to ZG01 on startup
   setTimeout(() => transport.connect(), 300);

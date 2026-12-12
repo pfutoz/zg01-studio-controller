@@ -23,10 +23,13 @@
   * **Steam / PCゲーム配信**、**PS5 / Switch（HDMI 1・2接続）配信**、**普段使い・音楽鑑賞** をワンクリックで一括ルーティング（OBS / PS5 / Switch 設定チェックリスト付き）。
 * **リアルタイム 20Hz VUメーター**：MIC IN / MIC OUT / PC IN / HDMI IN / GAME MIX / STREAM MIX の各チャンネルをリアルタイム表示。
 * **Windows再生音へのハードウェアDSP（`再生音 DSP` タブ）**：
+  * **FabFilter 風 60fps リアルタイム FFT スペクトラムアナライザ**（WASAPI ループバックで Windows 再生音を EQ グラフ背後に重ね描き）
+  * **3秒 AI オートEQ**：再生音を3秒間自動解析し、`Studio Flat` / `Hi-Fi Music` / `FPS Footsteps` ターゲットに合わせて ZG01 本体の Monitor 4-Band EQ / Game 10-Band EQ を自動最適化
   * **Monitor 4-Band パラメトリックEQ**（ヘッドホン／スピーカー最終出力すべてに適用）
   * **Game 10-Band パラメトリックEQ**（Windows の `スピーカー (Yamaha ZG01)` 出力に適用）
   * **3D Binaural / 空間リバーブ / Game De-Esser（Mid/Side）**
 * **内蔵マイクDSPのフル解放（`マイク DSP` タブ）**：
+  * **リアルタイム Mic FFT スペクトラム ＆ 3秒 Mic オートEQ**（`Broadcast Clear` / `Warm Radio` / `Studio Flat`）
   * **ドラッグ＆ホイール対応 4-Band パラメトリックEQ グラフ**
   * 公式画面では隠されている **Gate / Compressor / Limiter の詳細パラメータ**（Threshold, Ratio, Range, Attack, Hold, Decay, Release, Knee, OutGain）をすべて解放。
 * **ワンクリック・ボイチェンプリセット（`Voice FX` タブ）**：男子→女子（自然め / カワボ）、女子→男子（低音イケボ）、テクノ / YMOボコーダー風、クラフトワーク風 Robot、無線ラジオボイス、ホールリバーブの8種をワンクリック切替。
