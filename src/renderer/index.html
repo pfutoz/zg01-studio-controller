@@ -19,11 +19,12 @@
       </div>
 
       <nav class="tabs" id="main-tabs">
-        <button class="tab active" data-tab="mixer">Mixer &amp; Routing</button>
-        <button class="tab" data-tab="playback">Playback DSP</button>
-        <button class="tab" data-tab="mic-dsp">Mic DSP Studio</button>
-        <button class="tab" data-tab="fx">Voice FX</button>
-        <button class="tab" data-tab="presets">Presets &amp; Inspector</button>
+        <button class="tab active" data-tab="quick" data-i18n="tab.quick">かんたん設定</button>
+        <button class="tab" data-tab="mixer" data-i18n="tab.mixer">ミキサー＆出力</button>
+        <button class="tab" data-tab="playback" data-i18n="tab.playback">再生音 DSP</button>
+        <button class="tab" data-tab="mic-dsp" data-i18n="tab.mic">マイク DSP</button>
+        <button class="tab" data-tab="fx" data-i18n="tab.fx">Voice FX</button>
+        <button class="tab" data-tab="presets" data-i18n="tab.presets">プリセット＆詳細</button>
       </nav>
 
       <div class="top-actions">
@@ -39,32 +40,131 @@
         <button class="btn-pill btn-danger-toggle" id="btn-mic-mute" title="Mic Mute (addr 1)">MIC MUTE</button>
         <button class="btn-pill btn-amber-toggle" id="btn-p48v" title="48V Phantom Power (addr 0)">+48V</button>
         <div class="divider-v"></div>
-        <button class="btn-action" id="btn-state-read" title="Read direct MIC state from ZG01">Sync</button>
-        <button class="btn-action btn-primary" id="btn-save" title="Persist current settings to ZG01 flash memory">Save to ZG01</button>
-        <button class="btn-action" id="btn-reset" title="Reload persisted settings from ZG01">Reset</button>
-        <button class="btn-action" id="btn-reconnect" title="Reconnect USB bulk interface">Reconnect</button>
+        <button class="btn-action" id="btn-state-read" data-i18n="btn.sync" title="Read direct MIC state from ZG01">同期</button>
+        <button class="btn-action btn-primary" id="btn-save" data-i18n="btn.save" title="Persist current settings to ZG01 flash memory">本体に保存</button>
+        <button class="btn-action" id="btn-reset" data-i18n="btn.reset" title="Reload persisted settings from ZG01">リセット</button>
+        <button class="btn-action" id="btn-reconnect" data-i18n="btn.reconnect" title="Reconnect USB bulk interface">再接続</button>
+        <div class="seg-switch" title="Language / 表示言語">
+          <button class="seg-btn lang-btn" data-lang="ja">JP</button>
+          <button class="seg-btn lang-btn" data-lang="en">EN</button>
+        </div>
       </div>
     </header>
 
     <!-- Notice banner if official Yamaha ZG Controller is also running -->
     <div class="notice-banner hidden" id="official-app-banner">
-      <span>⚠️ 公式 <strong>Yamaha ZG Controller</strong> が起動中です。パラメータ書き込みは動作しますが、リアルタイムVUメーターや状態読み込みをこのアプリで受信するには公式アプリを終了してください。</span>
-      <button class="btn-mini" id="btn-recheck-official">再確認</button>
+      <span data-i18n-html="notice.official">⚠️ 公式 <strong>Yamaha ZG Controller</strong> が起動中です。パラメータ書き込みは動作しますが、リアルタイムVUメーターや状態読み込みをこのアプリで受信するには公式アプリを終了してください。</span>
+      <button class="btn-mini" id="btn-recheck-official" data-i18n="btn.recheck">再確認</button>
     </div>
 
     <!-- Main Content Views -->
     <main class="workspace">
+      <!-- TAB 0: QUICK STREAMING SETUP (一発設定) -->
+      <section class="view active" id="view-quick">
+        <div class="panel">
+          <div class="panel-header">
+            <h2><span data-i18n="quick.header">配信・用途別 かんたん一発設定</span> <span class="badge" data-i18n="quick.badge">ONE-CLICK SCENE</span></h2>
+          </div>
+          <p class="quick-lead" data-i18n="quick.desc"></p>
+
+          <div class="scene-grid">
+            <!-- Card 1: Steam / PC Game Streaming -->
+            <div class="scene-card" id="scene-card-steam">
+              <div class="scene-card-head">
+                <div class="scene-icon">🎮</div>
+                <div>
+                  <h3 data-i18n="scene.steam.title">Steam / PCゲーム配信</h3>
+                  <span class="badge" data-i18n="scene.steam.tag">PC GAME + MIC + DISCORD</span>
+                </div>
+              </div>
+              <p class="scene-desc" data-i18n="scene.steam.desc"></p>
+              <div class="scene-pills">
+                <span>USB Stream: ON</span>
+                <span>HDMI Mute: ON</span>
+                <span>HP Out</span>
+                <span>Mic Gate/Comp/Lim: ON</span>
+              </div>
+              <button class="scene-apply-btn" id="btn-scene-steam" data-i18n="scene.steam.btn">Steam配信設定を適用</button>
+              <div class="scene-guide">
+                <div class="scene-guide-title" data-i18n="scene.steam.guideTitle">OBS / Windows 設定ガイド</div>
+                <ul>
+                  <li data-i18n-html="scene.steam.g1"></li>
+                  <li data-i18n-html="scene.steam.g2"></li>
+                  <li data-i18n-html="scene.steam.g3"></li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Card 2: PS5 / Switch (HDMI) Streaming -->
+            <div class="scene-card" id="scene-card-console">
+              <div class="scene-card-head">
+                <div class="scene-icon">📺</div>
+                <div>
+                  <h3 data-i18n="scene.console.title">PS5 / Switch（HDMI接続）配信</h3>
+                  <span class="badge" data-i18n="scene.console.tag">HDMI GAME + MIC + DISCORD</span>
+                </div>
+              </div>
+              <p class="scene-desc" data-i18n="scene.console.desc"></p>
+              <div class="scene-options">
+                <div class="seg-switch seg-wide" id="console-hdmi-picker">
+                  <button class="seg-btn active" data-console-hdmi="0">HDMI 1 (PS5 等)</button>
+                  <button class="seg-btn" data-console-hdmi="1">HDMI 2 (Switch 等)</button>
+                </div>
+                <label class="inline-switch">
+                  <input type="checkbox" id="console-include-usb" />
+                  <span data-i18n="scene.console.bgm">PCのBGM / 効果音（USB）も配信に乗せる</span>
+                </label>
+              </div>
+              <button class="scene-apply-btn" id="btn-scene-console" data-i18n="scene.console.btn">PS5 / Switch 配信設定を適用</button>
+              <div class="scene-guide">
+                <div class="scene-guide-title" data-i18n="scene.console.guideTitle">PS5 / Switch 接続チェック</div>
+                <ul>
+                  <li data-i18n-html="scene.console.g1"></li>
+                  <li data-i18n-html="scene.console.g2"></li>
+                  <li data-i18n-html="scene.console.g3"></li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Card 3: Daily Listening / Music & Video -->
+            <div class="scene-card" id="scene-card-daily">
+              <div class="scene-card-head">
+                <div class="scene-icon">🎧</div>
+                <div>
+                  <h3 data-i18n="scene.daily.title">普段使い・音楽 / 動画鑑賞</h3>
+                  <span class="badge" data-i18n="scene.daily.tag">PLAYBACK &amp; MONITOR</span>
+                </div>
+              </div>
+              <p class="scene-desc" data-i18n="scene.daily.desc"></p>
+              <div class="scene-pills">
+                <span>Stream Out: MUTE</span>
+                <span>HDMI Mute: OFF</span>
+                <span>Monitor EQ Ready</span>
+              </div>
+              <button class="scene-apply-btn" id="btn-scene-daily" data-i18n="scene.daily.btn">普段使いモードを適用</button>
+              <div class="scene-guide">
+                <div class="scene-guide-title" data-i18n="scene.daily.guideTitle">おすすめ活用ポイント</div>
+                <ul>
+                  <li data-i18n-html="scene.daily.g1"></li>
+                  <li data-i18n-html="scene.daily.g2"></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 1: MIXER & ROUTING -->
-      <section class="view active" id="view-mixer">
+      <section class="view" id="view-mixer">
         <div class="mixer-layout">
           <!-- Streaming Mix Faders + Live Meters -->
           <div class="panel panel-grow">
             <div class="panel-header">
-              <h2>STREAM MIXER <span class="badge">LIVE 20Hz METERS</span></h2>
+              <h2><span data-i18n="mixer.title">STREAM MIXER</span> <span class="badge">LIVE 20Hz METERS</span></h2>
               <div class="panel-controls">
-                <label class="inline-switch"><input type="checkbox" data-addr="280" /><span>USB Stream Out</span></label>
-                <label class="inline-switch"><input type="checkbox" data-addr="281" /><span>HDMI Stream Out</span></label>
-                <label class="inline-switch"><input type="checkbox" data-addr="278" /><span>Stream Monitor</span></label>
+                <label class="inline-switch"><input type="checkbox" data-addr="280" /><span data-i18n="mixer.usbOut">配信へPCゲーム音 (USB)</span></label>
+                <label class="inline-switch"><input type="checkbox" data-addr="281" /><span data-i18n="mixer.hdmiOut">配信へHDMI音</span></label>
+                <label class="inline-switch"><input type="checkbox" data-addr="278" /><span data-i18n="mixer.streamMon">配信音をモニター確認</span></label>
               </div>
             </div>
             <div class="fader-bank" id="stream-fader-bank"></div>
@@ -73,7 +173,7 @@
           <!-- Monitor & HDMI Controls -->
           <div class="panel panel-side">
             <div class="panel-header">
-              <h2>MONITOR &amp; ROUTING</h2>
+              <h2 data-i18n="mixer.monTitle">モニター＆出力ルーティング</h2>
             </div>
             <div class="side-stack" id="monitor-routing-panel"></div>
 
@@ -203,6 +303,15 @@
       <!-- TAB 4: VOICE FX -->
       <section class="view" id="view-fx">
         <div class="fx-layout">
+          <!-- One-Click Voice Changer & FX Presets -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2><span data-i18n="vfx.presetsTitle">ワンクリック ボイチェン＆エフェクト プリセット</span> <span class="badge" data-i18n="vfx.presetsBadge">VOICE PRESETS</span></h2>
+            </div>
+            <div class="vfx-preset-grid" id="vfx-preset-grid"></div>
+            <p class="vfx-hint" data-i18n-html="vfx.presetsHint"></p>
+          </div>
+
           <div class="fx-cards-grid">
             <div class="panel" id="card-voice-trans"></div>
             <div class="panel" id="card-voice-fx"></div>
@@ -212,14 +321,14 @@
         </div>
       </section>
 
-      <!-- TAB 4: PRESETS & RAW INSPECTOR -->
+      <!-- TAB 5: PRESETS & RAW INSPECTOR -->
       <section class="view" id="view-presets">
         <div class="presets-layout">
           <div class="panel presets-col">
             <div class="panel-header">
-              <h2>PRESET MANAGER</h2>
+              <h2 data-i18n="presets.title">プリセット管理</h2>
               <div class="panel-controls">
-                <button class="btn-mini btn-primary" id="btn-import-zgpreset">Import .zgpreset...</button>
+                <button class="btn-mini btn-primary" id="btn-import-zgpreset" data-i18n="presets.import">.zgpreset を読み込む...</button>
               </div>
             </div>
             <div class="preset-save-bar">
@@ -229,17 +338,17 @@
                 <option value="MIC DSP">Mic DSP Only</option>
                 <option value="GAME FX">Game FX Only</option>
               </select>
-              <button class="btn-action btn-primary" id="btn-save-preset">Save</button>
+              <button class="btn-action btn-primary" id="btn-save-preset" data-i18n="presets.saveBtn">保存</button>
             </div>
-            <div class="preset-section-title">User Presets</div>
+            <div class="preset-section-title" data-i18n="presets.userTitle">ユーザープリセット</div>
             <div class="preset-list" id="user-preset-list"></div>
-            <div class="preset-section-title">Yamaha Factory / .zgpreset Files</div>
+            <div class="preset-section-title" data-i18n="presets.factoryTitle">Yamaha 公式 / .zgpreset ファイル</div>
             <div class="preset-list" id="factory-preset-list"></div>
           </div>
 
           <div class="panel inspector-col">
             <div class="panel-header">
-              <h2>ALL 375 HARDWARE PARAMETERS <span class="badge">RAW INSPECTOR</span></h2>
+              <h2><span data-i18n="presets.inspectorTitle">全375 ハードウェアパラメータ</span> <span class="badge">RAW INSPECTOR</span></h2>
               <div class="panel-controls">
                 <input type="text" class="search-input" id="inspector-search" placeholder="Search name or addr (e.g. mic_eq, 269, bina)..." />
               </div>
@@ -266,6 +375,7 @@
     <div class="toast hidden" id="toast"></div>
   </div>
 
+  <script src="i18n.js"></script>
   <script src="eq-canvas.js"></script>
   <script src="app.js"></script>
 </body>

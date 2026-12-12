@@ -65,20 +65,31 @@
   }
 
   // ---- ヘッダー・接続ステータス管理 ----
+  let lastStatusObj = init.status;
   function updateStatus(s) {
+    lastStatusObj = s;
     const dot = document.getElementById('conn-dot');
     const txt = document.getElementById('conn-text');
     if (s && s.connected) {
       dot.classList.add('online');
       const name = s.deviceInfo?.name || 'Yamaha ZG01';
-      txt.textContent = `Connected: ${name} (USB Bulk)`;
+      txt.textContent = window.zgI18n.t('conn.connected', { name });
     } else {
       dot.classList.remove('online');
-      txt.textContent = s?.error || 'Disconnected — Connect Yamaha ZG01';
+      txt.textContent = s?.error || window.zgI18n.t('conn.disconnected');
     }
   }
   updateStatus(init.status);
   window.zg01.onStatus(updateStatus);
+
+  // 日本語 / EN 言語切替スイッチの初期化
+  document.querySelectorAll('.lang-btn[data-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      window.zgI18n.setLang(btn.dataset.lang);
+      updateStatus(lastStatusObj);
+    });
+  });
+  window.zgI18n.applyDomI18n(document);
 
   window.zg01.onStateUpdated((updates) => {
     for (const [addrStr, val] of Object.entries(updates)) {
@@ -205,6 +216,91 @@
     row.append(head, input);
     return row;
   }
+
+  // =========================================================================
+  // TAB 0: かんたん配信一発設定（Steam PC配信 / PS5・Switch HDMI配信 / 普段使い）
+  // =========================================================================
+  let selectedConsoleHdmi = 0; // 0: HDMI 1, 1: HDMI 2
+  document.querySelectorAll('#console-hdmi-picker .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedConsoleHdmi = Number(btn.dataset.consoleHdmi);
+      document.querySelectorAll('#console-hdmi-picker .seg-btn').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+    });
+  });
+
+  async function applyScenePreset(cardId, label, items) {
+    const res = await window.zg01.setParamsBatch(items);
+    if (res && res.updates) {
+      Object.entries(res.updates).forEach(([a, v]) => notifyBindings(Number(a), v));
+    }
+    document.querySelectorAll('.scene-card').forEach((c) => c.classList.remove('applied'));
+    const card = document.getElementById(cardId);
+    if (card) card.classList.add('applied');
+    showToast(`${label} を適用しました (${items.length}項目)`);
+  }
+
+  // 1. Steam / PCゲーム配信（USBゲーム音＋マイク＋Discord → Streaming Out）
+  document.getElementById('btn-scene-steam').addEventListener('click', () => {
+    applyScenePreset('scene-card-steam', 'Steam / PCゲーム配信', [
+      { address: 232, userValue: 0 },   // HP出力（ハウリング防止）
+      { address: 259, userValue: 1 },   // HDMIミュート（不要音混入防止）
+      { address: 280, userValue: 1 },   // USB Stream Out ON
+      { address: 281, userValue: 0 },   // HDMI Stream Out OFF
+      { address: 269, userValue: 103 }, // Game Level 0dB基準
+      { address: 272, userValue: 0 },   // Game Mute OFF
+      { address: 271, userValue: 103 }, // Mic Level 0dB基準
+      { address: 274, userValue: 0 },   // Mic Mute OFF
+      { address: 270, userValue: 88 },  // Voice (Discord) Level
+      { address: 273, userValue: 0 },   // Voice Mute OFF
+      { address: 275, userValue: 0 },   // Stream Out Mute OFF
+      { address: 374, userValue: 0 },   // To PC Streaming Mute OFF
+      { address: 373, userValue: 0 },   // To PC Voice Mute OFF
+      { address: 1, userValue: 0 },     // Mic Mute OFF
+      { address: 2, userValue: 1 },     // Mic Gate ON
+      { address: 9, userValue: 1 },     // Mic Comp ON
+      { address: 33, userValue: 1 },    // Mic Limiter ON
+    ]);
+  });
+
+  // 2. PS5 / Switch（HDMI接続）配信
+  document.getElementById('btn-scene-console').addEventListener('click', () => {
+    const includeUsb = document.getElementById('console-include-usb').checked ? 1 : 0;
+    const portLabel = selectedConsoleHdmi === 0 ? 'HDMI 1' : 'HDMI 2';
+    applyScenePreset('scene-card-console', `PS5 / Switch 配信 (${portLabel})`, [
+      { address: 232, userValue: 0 },                  // HP出力
+      { address: 258, userValue: selectedConsoleHdmi }, // HDMI 1 or HDMI 2
+      { address: 259, userValue: 0 },                  // HDMIミュート解除
+      { address: 281, userValue: 1 },                  // HDMI Stream Out ON
+      { address: 280, userValue: includeUsb },         // PC USB音（BGM等）を乗せるか
+      { address: 269, userValue: 103 },                // Game Level 0dB基準
+      { address: 272, userValue: 0 },                  // Game Mute OFF
+      { address: 271, userValue: 103 },                // Mic Level 0dB基準
+      { address: 274, userValue: 0 },                  // Mic Mute OFF
+      { address: 270, userValue: 88 },                 // Voice Level
+      { address: 273, userValue: 0 },                  // Voice Mute OFF
+      { address: 275, userValue: 0 },                  // Stream Out Mute OFF
+      { address: 374, userValue: 0 },                  // To PC Streaming Mute OFF
+      { address: 373, userValue: 0 },                  // To PC Voice Mute OFF
+      { address: 1, userValue: 0 },                    // Mic Mute OFF
+      { address: 2, userValue: 1 },                    // Mic Gate ON
+      { address: 9, userValue: 1 },                    // Mic Comp ON
+      { address: 33, userValue: 1 },                   // Mic Limiter ON
+    ]);
+  });
+
+  // 3. 普段使い・音楽 / 動画鑑賞
+  document.getElementById('btn-scene-daily').addEventListener('click', () => {
+    applyScenePreset('scene-card-daily', '普段使い・音楽 / 動画鑑賞', [
+      { address: 259, userValue: 0 }, // HDMIミュート解除
+      { address: 280, userValue: 0 }, // USB Stream Out OFF
+      { address: 281, userValue: 0 }, // HDMI Stream Out OFF
+      { address: 275, userValue: 1 }, // Stream Out Mute ON
+      { address: 374, userValue: 1 }, // To PC Streaming Mute ON
+      { address: 373, userValue: 0 }, // 通話用マイクはON維持
+    ]);
+  });
 
   // =========================================================================
   // TAB 1: MIXER & ROUTING
@@ -693,15 +789,134 @@
     showToast('Game 10-Band EQ flattened to 0.0 dB');
   });
 
+  // =========================================================================
+  // TAB 4: VOICE FX ワンクリック・ボイチェンプリセット ＆ 詳細コントロール
+  // =========================================================================
+  const voiceFxPresets = [
+    {
+      id: 'off',
+      name: 'OFF（通常ボイス）',
+      sub: '全Voice FXをバイパス',
+      params: [
+        { address: 47, userValue: 0 }, // Voice Transformer OFF
+        { address: 59, userValue: 0 }, // Voice FX OFF
+        { address: 66, userValue: 0 }, // Voice Reverb OFF
+      ],
+    },
+    {
+      id: 'm2f-natural',
+      name: '男子 → 女子（自然め）',
+      sub: 'Transpose +6 / Formant +18',
+      params: [
+        { address: 47, userValue: 1 }, { address: 48, userValue: 0 },
+        { address: 49, userValue: 70 }, { address: 50, userValue: 82 },
+        { address: 51, userValue: 127 }, { address: 52, userValue: 64 },
+        { address: 59, userValue: 0 }, { address: 66, userValue: 1 },
+        { address: 67, userValue: 18 }, { address: 68, userValue: 0 },
+      ],
+    },
+    {
+      id: 'm2f-kawaii',
+      name: '男子 → 高音カワボ',
+      sub: 'Transpose +10 / Formant +30',
+      params: [
+        { address: 47, userValue: 1 }, { address: 48, userValue: 0 },
+        { address: 49, userValue: 74 }, { address: 50, userValue: 94 },
+        { address: 51, userValue: 127 }, { address: 52, userValue: 68 },
+        { address: 59, userValue: 0 }, { address: 66, userValue: 1 },
+        { address: 67, userValue: 22 }, { address: 68, userValue: 0 },
+      ],
+    },
+    {
+      id: 'f2m-deep',
+      name: '女子 → 男子（低音イケボ）',
+      sub: 'Transpose -6 / Formant -18',
+      params: [
+        { address: 47, userValue: 1 }, { address: 48, userValue: 0 },
+        { address: 49, userValue: 58 }, { address: 50, userValue: 46 },
+        { address: 51, userValue: 127 }, { address: 52, userValue: 64 },
+        { address: 59, userValue: 0 }, { address: 66, userValue: 0 },
+      ],
+    },
+    {
+      id: 'ymo-vocoder',
+      name: 'テクノ / YMOボコーダー風',
+      sub: '5度2ボイス和音 + Radio + Reverb',
+      params: [
+        { address: 47, userValue: 1 }, { address: 48, userValue: 1 }, // Pitch Mode
+        { address: 53, userValue: 64 }, { address: 54, userValue: 76 }, { address: 55, userValue: 118 }, // Pitch1: 原音+微デチューン
+        { address: 56, userValue: 71 }, { address: 57, userValue: 64 }, { address: 58, userValue: 96 },  // Pitch2: +7半音(5度)
+        { address: 59, userValue: 1 }, { address: 60, userValue: 0 }, // Radio Filter
+        { address: 61, userValue: 72 }, { address: 62, userValue: 12 }, { address: 63, userValue: 48 },
+        { address: 66, userValue: 1 }, { address: 67, userValue: 28 }, { address: 68, userValue: 0 }, { address: 69, userValue: 20 },
+      ],
+    },
+    {
+      id: 'kraftwerk',
+      name: 'クラフトワーク風 Robot',
+      sub: '低音2ボイス + 高速Tremolo機械感',
+      params: [
+        { address: 47, userValue: 1 }, { address: 48, userValue: 1 }, // Pitch Mode
+        { address: 53, userValue: 59 }, { address: 54, userValue: 64 }, { address: 55, userValue: 120 }, // Pitch1: -5半音
+        { address: 56, userValue: 52 }, { address: 57, userValue: 64 }, { address: 58, userValue: 92 },  // Pitch2: -1オクターブ
+        { address: 59, userValue: 1 }, { address: 60, userValue: 1 }, // Tremolo (リングモジュレータ風)
+        { address: 64, userValue: 122 }, { address: 65, userValue: 95 },
+        { address: 66, userValue: 1 }, { address: 67, userValue: 16 }, { address: 68, userValue: 1 }, { address: 69, userValue: 12 },
+      ],
+    },
+    {
+      id: 'radio',
+      name: '無線 / ラジオボイス',
+      sub: 'Radio Cutoff + Drive + LPF',
+      params: [
+        { address: 47, userValue: 0 },
+        { address: 59, userValue: 1 }, { address: 60, userValue: 0 },
+        { address: 61, userValue: 78 }, { address: 62, userValue: 16 }, { address: 63, userValue: 44 },
+        { address: 66, userValue: 0 },
+      ],
+    },
+    {
+      id: 'hall-reverb',
+      name: 'カラオケ / ホールリバーブ',
+      sub: 'Voice Reverb Hall + Wet 64',
+      params: [
+        { address: 47, userValue: 0 }, { address: 59, userValue: 0 },
+        { address: 66, userValue: 1 }, { address: 67, userValue: 64 },
+        { address: 68, userValue: 0 }, { address: 69, userValue: 34 }, { address: 70, userValue: 20 },
+      ],
+    },
+  ];
+
+  const vfxGrid = document.getElementById('vfx-preset-grid');
+  voiceFxPresets.forEach((vp) => {
+    const btn = document.createElement('button');
+    btn.className = 'vfx-preset-btn';
+    btn.innerHTML = `<span class="vfx-preset-name">${vp.name}</span><span class="vfx-preset-sub">${vp.sub}</span>`;
+    btn.addEventListener('click', async () => {
+      const res = await window.zg01.setParamsBatch(vp.params);
+      if (res && res.updates) {
+        Object.entries(res.updates).forEach(([a, v]) => notifyBindings(Number(a), v));
+      }
+      vfxGrid.querySelectorAll('.vfx-preset-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      showToast(`Voice FX: 「${vp.name}」を適用しました`);
+    });
+    vfxGrid.appendChild(btn);
+  });
+
   buildParamCard(
     'card-voice-trans', 'VOICE TRANSFORMER', 'PITCH / HARMONY', 47,
     [{ label: 'Mode (0: Harmony / 1: Pitch)', addr: 48, fmt: (v) => v ? 'Pitch' : 'Harmony' }],
     [
-      { label: 'Harmony Transpose', addr: 49 },
-      { label: 'Harmony Formant', addr: 50 },
+      { label: 'Harmony Transpose (音程)', addr: 49 },
+      { label: 'Harmony Formant (声質)', addr: 50 },
       { label: 'Harmony Level', addr: 51 },
       { label: 'Pitch 1', addr: 53 },
+      { label: 'Pitch 1 Fine', addr: 54 },
       { label: 'Pitch 1 Level', addr: 55 },
+      { label: 'Pitch 2', addr: 56 },
+      { label: 'Pitch 2 Fine', addr: 57 },
+      { label: 'Pitch 2 Level', addr: 58 },
       { label: 'Harmony Out dB', addr: 284 },
     ]
   );

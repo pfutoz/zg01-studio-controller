@@ -97,6 +97,7 @@ app.whenReady().then(async () => {
   };
 
   const tabs = [
+    { tab: 'quick', file: '00-quick-setup.png' },
     { tab: 'mixer', file: '01-mixer.png' },
     { tab: 'playback', file: '02-playback-dsp.png' },
     { tab: 'mic-dsp', file: '03-mic-dsp.png' },

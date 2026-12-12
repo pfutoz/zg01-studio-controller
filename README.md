@@ -18,16 +18,19 @@
 
 ### 主な特徴
 * **ドライバ差し替え不要**：公式の **Yamaha Steinberg USB Driver**（`ysusb_w10_64.sys`）と完全共存するため、Windows のオーディオ入出力・ASIOをそのまま使いながら動作します。
+* **日本語 / 英語 UI 切替（`JP | EN`）**：音響定番用語（EQ / GATE / COMP / Threshold / Gain 等）は英語のまま残しつつ、ナビゲーションや配信ガイドを分かりやすい日本語で操作可能。
+* **かんたん配信一発設定（`かんたん設定` タブ）**：
+  * **Steam / PCゲーム配信**、**PS5 / Switch（HDMI 1・2接続）配信**、**普段使い・音楽鑑賞** をワンクリックで一括ルーティング（OBS / PS5 / Switch 設定チェックリスト付き）。
 * **リアルタイム 20Hz VUメーター**：MIC IN / MIC OUT / PC IN / HDMI IN / GAME MIX / STREAM MIX の各チャンネルをリアルタイム表示。
-* **Windows再生音へのハードウェアDSP（`Playback DSP` タブ）**：
+* **Windows再生音へのハードウェアDSP（`再生音 DSP` タブ）**：
   * **Monitor 4-Band パラメトリックEQ**（ヘッドホン／スピーカー最終出力すべてに適用）
   * **Game 10-Band パラメトリックEQ**（Windows の `スピーカー (Yamaha ZG01)` 出力に適用）
   * **3D Binaural / 空間リバーブ / Game De-Esser（Mid/Side）**
-* **内蔵マイクDSPのフル解放（`Mic DSP Studio` タブ）**：
+* **内蔵マイクDSPのフル解放（`マイク DSP` タブ）**：
   * **ドラッグ＆ホイール対応 4-Band パラメトリックEQ グラフ**
   * 公式画面では隠されている **Gate / Compressor / Limiter の詳細パラメータ**（Threshold, Ratio, Range, Attack, Hold, Decay, Release, Knee, OutGain）をすべて解放。
-* **ボイスエフェクト＆ゲーム音響（`Voice FX` タブ）**：Voice Transformer（Harmony / Pitch）、Radio / Tremolo、Voice Reverb、Echo、Beeper など。
-* **プリセット管理＆公式 `.zgpreset` 互換（`Presets & Inspector` タブ）**：
+* **ワンクリック・ボイチェンプリセット（`Voice FX` タブ）**：男子→女子（自然め / カワボ）、女子→男子（低音イケボ）、テクノ / YMOボコーダー風、クラフトワーク風 Robot、無線ラジオボイス、ホールリバーブの8種をワンクリック切替。
+* **プリセット管理＆公式 `.zgpreset` 互換（`プリセット＆詳細` タブ）**：
   * 独自プリセット（JSON）の保存・ワンクリック切替
   * 公式 **`.zgpreset` ファイルの直接インポート＆適用**（ファクトリープリセットも自動検出）
   * 全375ハードウェアパラメータを検索・直接操作できる **Raw Inspector** 搭載
@@ -36,22 +39,25 @@
 
 ## スクリーンショット
 
-### 1. Mixer & Routing（ストリームミキサー＆20HzリアルタイムVUメーター）
+### 1. かんたん設定（Steam PC配信 / PS5・Switch HDMI配信 / 普段使い 一発切替）
+![かんたん設定](docs/screenshots/00-quick-setup.png)
+
+### 2. ミキサー＆出力（ストリームミキサー＆20HzリアルタイムVUメーター）
 ![Mixer & Routing](docs/screenshots/01-mixer.png)
 
-### 2. Playback DSP（Windows再生音向け Monitor 4-Band EQ & Game 10-Band EQ）
+### 3. 再生音 DSP（Windows再生音向け Monitor 4-Band EQ & Game 10-Band EQ）
 ![Playback DSP](docs/screenshots/02-playback-dsp.png)
 
-### 3. Mic DSP Studio（4-Band パラメトリックEQ ＆ Gate / Comp / Limiter 全パラメータ解放）
-![Mic DSP Studio](docs/screenshots/03-mic-dsp.png)
-
-<details>
-<summary>その他の画面を見る（Voice FX / Presets &amp; Inspector）</summary>
-
-#### 4. Voice FX（ボイスチェンジャー・ラジオ・リバーブ・エコー・ビーパー）
+### 4. Voice FX（男子→女子・女子→男子・YMOボコーダー風・クラフトワーク風プリセット）
 ![Voice FX](docs/screenshots/04-voice-fx.png)
 
-#### 5. Presets &amp; Inspector（プリセット管理・公式 .zgpreset 読込・全375パラメータ検索）
+<details>
+<summary>その他の画面を見る（マイク DSP / プリセット＆詳細）</summary>
+
+#### 5. マイク DSP（4-Band パラメトリックEQ ＆ Gate / Comp / Limiter 全パラメータ解放）
+![Mic DSP Studio](docs/screenshots/03-mic-dsp.png)
+
+#### 6. プリセット＆詳細（プリセット管理・公式 .zgpreset 読込・全375パラメータ検索）
 ![Presets & Inspector](docs/screenshots/05-presets.png)
 
 </details>

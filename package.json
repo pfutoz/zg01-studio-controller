@@ -1,6 +1,6 @@
 {
   "name": "zg01-studio-controller",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Custom open-source desktop controller for Yamaha ZG01 with full hardware DSP access",
   "author": "ZG01 Studio Contributors",
   "main": "src/main/main.js",
