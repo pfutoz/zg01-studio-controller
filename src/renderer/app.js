@@ -158,6 +158,17 @@
     bindToggleButton(btn, Number(btn.dataset.addr));
   });
 
+  // セグメント切替スイッチ（HP/SP, HDMI 1/2 など）を双方向バインド
+  function bindSegmentedButtons(root = document) {
+    root.querySelectorAll('.seg-btn[data-seg-addr]').forEach((btn) => {
+      const addr = Number(btn.dataset.segAddr);
+      const targetVal = Number(btn.dataset.segVal);
+      btn.addEventListener('click', () => writeParam(addr, targetVal));
+      bindAddress(addr, (v) => btn.classList.toggle('active', Number(v) === targetVal));
+    });
+  }
+  bindSegmentedButtons(document);
+
   // 汎用：水平スライダー行を生成（ダブルクリックでデフォルト値へリセット）
   function createSliderRow(label, address, customFmt) {
     const ctrl = controlMap.get(address);
@@ -283,7 +294,26 @@
 
   // Monitor & Routing Side Panel
   const monPanel = document.getElementById('monitor-routing-panel');
+
+  // ハードウェアボタン相当のソフトスイッチ（スピーカー/ヘッドフォン切替 & HDMI 1/2 切替）
+  const hwSwitchWrap = document.createElement('div');
+  hwSwitchWrap.className = 'side-stack';
+  hwSwitchWrap.innerHTML = `
+    <div class="seg-group-label">Output Select (HP / Speaker)</div>
+    <div class="seg-switch seg-wide">
+      <button class="seg-btn" data-seg-addr="232" data-seg-val="0">HEADPHONE</button>
+      <button class="seg-btn" data-seg-addr="232" data-seg-val="1">SPEAKER</button>
+    </div>
+    <div class="seg-group-label">HDMI Input Select</div>
+    <div class="seg-switch seg-wide">
+      <button class="seg-btn" data-seg-addr="258" data-seg-val="0">HDMI 1</button>
+      <button class="seg-btn" data-seg-addr="258" data-seg-val="1">HDMI 2</button>
+    </div>
+  `;
+  bindSegmentedButtons(hwSwitchWrap);
+
   monPanel.append(
+    hwSwitchWrap,
     createSliderRow('Headphone Monitor Vol', 233, (v) => `${Math.round((v / 127) * 100)}%`),
     createSliderRow('Speaker Monitor Vol', 234, (v) => `${Math.round((v / 127) * 100)}%`),
     createSliderRow('Monitor Voice Mix', 235, (v) => `${Math.round((v / 127) * 100)}%`),
@@ -293,9 +323,7 @@
   const tGrid = document.createElement('div');
   tGrid.className = 'toggle-grid';
   const routingToggles = [
-    { label: 'Monitor: SP / HP', addr: 232 },
     { label: 'Monitor EQ', addr: 238 },
-    { label: 'HDMI Input 2', addr: 258 },
     { label: 'HDMI Mute', addr: 259 },
     { label: 'To PC Voice Mute', addr: 373 },
     { label: 'To PC Stream Mute', addr: 374 },

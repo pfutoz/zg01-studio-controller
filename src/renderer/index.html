@@ -27,6 +27,15 @@
       </nav>
 
       <div class="top-actions">
+        <div class="seg-switch" title="スピーカー / ヘッドフォン出力切替 (addr 232)">
+          <button class="seg-btn" data-seg-addr="232" data-seg-val="0">HP</button>
+          <button class="seg-btn" data-seg-addr="232" data-seg-val="1">SP</button>
+        </div>
+        <div class="seg-switch" title="HDMI 入力切替 (addr 258)">
+          <button class="seg-btn" data-seg-addr="258" data-seg-val="0">HDMI 1</button>
+          <button class="seg-btn" data-seg-addr="258" data-seg-val="1">HDMI 2</button>
+        </div>
+        <div class="divider-v"></div>
         <button class="btn-pill btn-danger-toggle" id="btn-mic-mute" title="Mic Mute (addr 1)">MIC MUTE</button>
         <button class="btn-pill btn-amber-toggle" id="btn-p48v" title="48V Phantom Power (addr 0)">+48V</button>
         <div class="divider-v"></div>
