@@ -35,7 +35,65 @@ class ZgHumSynth {
     this.delayFeedback = null;
     this.onNoteUpdate = () => {};
     this.onStatusText = () => {};
+    this.riffTimer = null;
+    this.activeRiffId = null;
+    this.recNode = null;
+    this.recSilent = null;
+    this.recChunksL = [];
+    this.recChunksR = [];
+    this.isRecording = false;
   }
+
+  // 100% オリジナル作曲の著作権フリー・リフ定義（半音オフセット配列、現在選択中の Root Key に自動移調）
+  static ORIGINAL_RIFFS = {
+    rock: {
+      name: 'Hard Rock Riff',
+      bpm: 128,
+      // [step(16分音符), semitoneOffset, durationSteps, velocity]
+      notes: [
+        [0, 0, 2, 0.95], [2, 0, 1, 0.75], [3, 3, 2, 0.9], [5, 5, 2, 0.95],
+        [8, 0, 2, 0.95], [10, 0, 1, 0.75], [11, 6, 1, 0.9], [12, 5, 3, 1.0],
+        [16, 0, 2, 0.95], [18, 0, 1, 0.75], [19, 3, 2, 0.9], [21, 5, 2, 0.95],
+        [24, 3, 2, 0.9], [26, 0, 2, 0.85], [28, -2, 2, 0.9], [30, 0, 2, 1.0],
+      ],
+      totalSteps: 32,
+    },
+    shred: {
+      name: 'Metal Shred Solo',
+      bpm: 138,
+      notes: [
+        [0, 12, 1, 0.95], [1, 15, 1, 0.85], [2, 17, 1, 0.9], [3, 15, 1, 0.85],
+        [4, 19, 1, 1.0], [5, 17, 1, 0.9], [6, 15, 1, 0.85], [7, 12, 1, 0.9],
+        [8, 15, 1, 0.95], [9, 17, 1, 0.9], [10, 19, 1, 0.95], [11, 22, 1, 1.0],
+        [12, 24, 4, 1.0],
+        [16, 22, 1, 0.9], [17, 19, 1, 0.85], [18, 17, 1, 0.85], [19, 15, 1, 0.85],
+        [20, 17, 2, 0.95], [22, 15, 2, 0.9], [24, 12, 6, 1.0],
+      ],
+      totalSteps: 32,
+    },
+    blues: {
+      name: 'Blues Rock Lick',
+      bpm: 112,
+      notes: [
+        [0, 0, 2, 0.9], [2, 3, 1, 0.85], [3, 5, 2, 0.95], [5, 6, 1, 0.9],
+        [6, 5, 2, 0.9], [8, 3, 2, 0.85], [10, 0, 2, 0.95], [12, -2, 2, 0.85],
+        [14, 0, 2, 0.95], [16, 7, 2, 0.95], [18, 10, 2, 0.95], [20, 12, 4, 1.0],
+        [24, 10, 2, 0.9], [26, 7, 2, 0.85], [28, 5, 2, 0.9], [30, 0, 2, 1.0],
+      ],
+      totalSteps: 32,
+    },
+    techno: {
+      name: 'Techno Arp Seq',
+      bpm: 126,
+      notes: [
+        [0, 0, 1, 0.95], [1, 12, 1, 0.75], [2, 0, 1, 0.85], [3, 7, 1, 0.85],
+        [4, 10, 1, 0.95], [5, 0, 1, 0.75], [6, 12, 1, 0.9], [7, 7, 1, 0.8],
+        [8, 5, 1, 0.95], [9, 17, 1, 0.75], [10, 5, 1, 0.85], [11, 12, 1, 0.85],
+        [12, 7, 1, 0.95], [13, 19, 1, 0.8], [14, 10, 1, 0.9], [15, 12, 1, 0.95],
+      ],
+      totalSteps: 16,
+    },
+  };
 
   static SOUNDFONT_MAP = {
     guitar: 'distortion_guitar',
@@ -214,10 +272,109 @@ class ZgHumSynth {
 
   stop() {
     this.running = false;
+    this.stopRiff();
     if (this.rafId !== null) { cancelAnimationFrame(this.rafId); this.rafId = null; }
     this._releaseVoice();
     if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
     this.onNoteUpdate({ midi: null, noteName: '--', freq: 0, rms: 0 });
+  }
+
+  /** オリジナル著作権フリー・リフを1ボタンで自動演奏（選択中の楽器・キーに自動連動） */
+  async playRiff(riffId, loop = false) {
+    const riff = ZgHumSynth.ORIGINAL_RIFFS[riffId];
+    if (!riff) return;
+    this.stopRiff();
+    this._ensureAudioContext();
+    await this.ensureSoundfont(this.instrument);
+
+    this.activeRiffId = riffId;
+    const stepMs = (60 / riff.bpm / 4) * 1000; // 16分音符の長さ(ms)
+    const baseMidi = 48 + this.rootKey + this.octaveShift * 12; // C3基準 + Root Key
+    let step = 0;
+
+    const tick = () => {
+      if (this.activeRiffId !== riffId) return;
+      const hit = riff.notes.find((n) => n[0] === step);
+      if (hit) {
+        const midi = Math.max(28, Math.min(96, baseMidi + hit[1]));
+        const vel = hit[3];
+        this._triggerVoice(midi, vel);
+        this.onNoteUpdate({ midi, noteName: this.midiToName(midi), freq: this.midiToFreq(midi), rms: vel * 0.65 });
+      }
+      step++;
+      if (step >= riff.totalSteps) {
+        if (loop) {
+          step = 0;
+        } else {
+          this.riffTimer = setTimeout(() => this.stopRiff(), stepMs * 2);
+          return;
+        }
+      }
+      this.riffTimer = setTimeout(tick, stepMs);
+    };
+    tick();
+  }
+
+  stopRiff() {
+    this.activeRiffId = null;
+    if (this.riffTimer) {
+      clearTimeout(this.riffTimer);
+      this.riffTimer = null;
+    }
+    this._releaseVoice();
+    if (!this.running) {
+      this.onNoteUpdate({ midi: null, noteName: '--', freq: 0, rms: 0 });
+    }
+  }
+
+  /** シンセ最終出力（鼻歌演奏・自動リフ・鍵盤演奏）をクリーンに直接録音開始 */
+  startRecording() {
+    this._ensureAudioContext();
+    if (this.isRecording) return;
+    this.recChunksL = [];
+    this.recChunksR = [];
+    const proc = this.ctx.createScriptProcessor(2048, 2, 2);
+    const silent = this.ctx.createGain();
+    silent.gain.value = 0;
+
+    proc.onaudioprocess = (e) => {
+      if (!this.isRecording) return;
+      const inL = e.inputBuffer.getChannelData(0);
+      const inR = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : inL;
+      this.recChunksL.push(new Float32Array(inL));
+      this.recChunksR.push(new Float32Array(inR));
+    };
+
+    this.limiter.connect(proc);
+    proc.connect(silent);
+    silent.connect(this.ctx.destination);
+    this.recNode = proc;
+    this.recSilent = silent;
+    this.isRecording = true;
+  }
+
+  /** 録音を終了し、ステレオ AudioBuffer として返す */
+  stopRecording() {
+    if (!this.isRecording) return null;
+    this.isRecording = false;
+    if (this.recNode) { try { this.recNode.disconnect(); } catch (_) {} this.recNode = null; }
+    if (this.recSilent) { try { this.recSilent.disconnect(); } catch (_) {} this.recSilent = null; }
+
+    const totalLen = this.recChunksL.reduce((acc, c) => acc + c.length, 0);
+    if (totalLen < 512) return null;
+
+    const ab = this.ctx.createBuffer(2, totalLen, this.ctx.sampleRate);
+    const outL = ab.getChannelData(0);
+    const outR = ab.getChannelData(1);
+    let pos = 0;
+    for (let i = 0; i < this.recChunksL.length; i++) {
+      outL.set(this.recChunksL[i], pos);
+      outR.set(this.recChunksR[i], pos);
+      pos += this.recChunksL[i].length;
+    }
+    this.recChunksL = [];
+    this.recChunksR = [];
+    return ab;
   }
 
   /** 画面上のミニ鍵盤をクリックしたときの単音テスト発音 */

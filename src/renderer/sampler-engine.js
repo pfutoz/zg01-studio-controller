@@ -169,6 +169,26 @@ class ZgSamplerEngine {
     return this.pads[padIndex];
   }
 
+  /** 外部 AudioBuffer（鼻歌シンセ録音等）を自動無音トリムしてパッドへ割り当てる */
+  assignExternalBuffer(padIndex, srcBuffer, name, autoTrim = true) {
+    if (!srcBuffer) return null;
+    const chL = srcBuffer.getChannelData(0);
+    const chR = srcBuffer.numberOfChannels > 1 ? srcBuffer.getChannelData(1) : chL;
+    let start = 0;
+    let end = chL.length;
+    if (autoTrim) {
+      const trimmed = this._findTrimBounds(chL, chR);
+      start = trimmed.start;
+      end = trimmed.end;
+    }
+    const len = Math.max(512, end - start);
+    const ab = this.ctx.createBuffer(2, len, srcBuffer.sampleRate);
+    ab.getChannelData(0).set(chL.subarray(start, start + len));
+    ab.getChannelData(1).set(chR.subarray(start, start + len));
+    this._assignBuffer(padIndex, ab, name || `HUM ${padIndex + 1}`);
+    return this.pads[padIndex];
+  }
+
   /** 指定パッドの先頭・末尾の無音を自動トリミングする */
   autoTrimPad(padIndex) {
     const pad = this.pads[padIndex];

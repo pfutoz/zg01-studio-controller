@@ -1660,4 +1660,39 @@
     humSynth.setVolume(v / 100);
     document.getElementById('hum-vol-val').textContent = `${v}%`;
   });
+
+  // 1ボタン・オリジナル自動リフ演奏（著作権フリー）
+  document.querySelectorAll('#hum-riff-bar [data-riff]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const loop = document.getElementById('hum-riff-loop').checked;
+      humSynth.playRiff(btn.dataset.riff, loop);
+    });
+  });
+  document.getElementById('btn-riff-stop').addEventListener('click', () => {
+    humSynth.stopRiff();
+  });
+
+  // 鼻歌・リフ演奏を直接録音 → 左の選択中パッドへ自動無音トリムして格納！
+  const btnHumRecPad = document.getElementById('btn-hum-rec-pad');
+  const instLabelMap = { guitar: 'GUITAR', piano: 'PIANO', ymo: 'YMO', bass: 'BASS', chip: '8-BIT' };
+  btnHumRecPad.addEventListener('click', () => {
+    if (!humSynth.isRecording) {
+      humSynth.startRecording();
+      btnHumRecPad.classList.add('active');
+      btnHumRecPad.textContent = `⏹ 録音終了 → PAD ${selectedPadIdx + 1}`;
+      showToast(`PAD ${selectedPadIdx + 1} へシンセ録音開始！鼻歌やリフを弾いて、終わったらもう一度押してください`);
+    } else {
+      const ab = humSynth.stopRecording();
+      btnHumRecPad.classList.remove('active');
+      btnHumRecPad.textContent = '🔴 パッドへ録音';
+      if (ab) {
+        const tag = instLabelMap[humSynth.instrument] || 'HUM';
+        sampler.assignExternalBuffer(selectedPadIdx, ab, `${tag} RIFF`, true);
+        syncPadEditor();
+        showToast(`🎸 演奏を PAD ${selectedPadIdx + 1} へ取り込みました！（Loop ON で無限セッション可能）`);
+      } else {
+        showToast('録音データが短すぎるため取り込めませんでした');
+      }
+    }
+  });
 })();

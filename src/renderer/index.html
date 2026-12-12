@@ -423,7 +423,10 @@
           <div class="panel">
             <div class="panel-header">
               <h2>鼻歌リアルタイム楽器シンセ <span class="badge">HUM-TO-INSTRUMENT</span></h2>
-              <button class="btn-action btn-primary" id="btn-hum-toggle">🎤 鼻歌演奏 START</button>
+              <div class="panel-controls">
+                <button class="btn-mini btn-rec" id="btn-hum-rec-pad" title="鼻歌・リフ演奏を直接録音して左の選択パッドへ格納">🔴 パッドへ録音</button>
+                <button class="btn-action btn-primary" id="btn-hum-toggle">🎤 鼻歌演奏 START</button>
+              </div>
             </div>
 
             <div class="hum-display">
@@ -477,7 +480,16 @@
             </div>
 
             <div class="mini-piano-wrap">
-              <div class="preset-section-title" style="margin-bottom:6px">LIVE KEYBOARD（クリックでも音色テスト可能）</div>
+              <div class="preset-section-title" style="margin-bottom:6px">1ボタン・オリジナル自動リフ（著作権フリー / キー＆楽器連動）</div>
+              <div class="riff-bar" id="hum-riff-bar">
+                <button class="btn-mini btn-primary" data-riff="rock">🔥 Hard Rock</button>
+                <button class="btn-mini btn-primary" data-riff="shred">⚡ Shred Solo</button>
+                <button class="btn-mini btn-primary" data-riff="blues">🎸 Blues Lick</button>
+                <button class="btn-mini btn-primary" data-riff="techno">🎛️ Techno Seq</button>
+                <label class="inline-switch"><input type="checkbox" id="hum-riff-loop" /><span>Loop</span></label>
+                <button class="btn-mini" id="btn-riff-stop">⏹ 停止</button>
+              </div>
+              <div class="preset-section-title" style="margin:8px 0 6px">LIVE KEYBOARD（クリックでも音色テスト可能）</div>
               <div class="mini-piano" id="hum-mini-piano"></div>
             </div>
           </div>

@@ -1326,6 +1326,13 @@ input[type="range"].h-slider {
   border: 1px solid var(--border);
 }
 
+.riff-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
 .piano-key {
   flex: 1;
   border: 1px solid #222d40;
