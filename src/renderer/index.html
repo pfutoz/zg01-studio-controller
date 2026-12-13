@@ -42,8 +42,15 @@
         <button class="btn-pill btn-amber-toggle" id="btn-p48v" title="48V Phantom Power (addr 0)">+48V</button>
         <div class="divider-v"></div>
         <button class="btn-action hw-only" id="btn-state-read" data-i18n="btn.sync" title="Read direct MIC state from ZG01">同期</button>
-        <button class="btn-action btn-primary hw-only" id="btn-save" data-i18n="btn.save" title="Persist current settings to ZG01 flash memory">本体に保存</button>
+        <div class="seg-switch hw-only" id="hw-slot-picker" title="ZG01 本体 1/2/3 スロット切替（選択中スロットへ本体保存）">
+          <button class="seg-btn hw-slot-btn active" data-hw-slot="0">1</button>
+          <button class="seg-btn hw-slot-btn" data-hw-slot="1">2</button>
+          <button class="seg-btn hw-slot-btn" data-hw-slot="2">3</button>
+        </div>
+        <button class="btn-action btn-primary hw-only" id="btn-save" data-i18n="btn.save" title="選択中の本体スロット (1/2/3) にフラッシュ保存">本体に保存</button>
         <button class="btn-action hw-only" id="btn-reset" data-i18n="btn.reset" title="Reload persisted settings from ZG01">リセット</button>
+        <button class="btn-action" id="btn-hw-dock-toggle" title="ZG01 リアルタイム本体ビジュアルを右側に表示">ZG01図</button>
+        <button class="btn-action" id="btn-hw-popout" title="ZG01 本体ビジュアルを独立した別ウィンドウで横に表示">別窓</button>
         <button class="btn-action" id="btn-reconnect" data-i18n="btn.reconnect" title="Reconnect USB bulk interface">再接続</button>
         <div class="seg-switch" title="Language / 表示言語">
           <button class="seg-btn lang-btn" data-lang="ja">JP</button>
@@ -58,7 +65,8 @@
       <button class="btn-mini" id="btn-recheck-official" data-i18n="btn.recheck">再確認</button>
     </div>
 
-    <!-- Main Content Views -->
+    <!-- Main Content + Optional Right-Side ZG01 Live Hardware Dock -->
+    <div class="app-body">
     <main class="workspace">
       <!-- TAB 0: QUICK STREAMING SETUP (一発設定) -->
       <section class="view active" id="view-quick">
@@ -163,6 +171,7 @@
             <div class="panel-header">
               <h2><span data-i18n="mixer.title">STREAM MIXER</span> <span class="badge">LIVE 20Hz METERS</span></h2>
               <div class="panel-controls">
+                <label class="inline-switch" title="ONにすると配信MICフェーダーを実機の物理マイクフェーダーに自動追従させ、アプリからの誤操作をロックします"><input type="checkbox" id="chk-hw-lock-mode" /><span>物理フェーダー追従＆ロック</span></label>
                 <label class="inline-switch"><input type="checkbox" data-addr="280" /><span data-i18n="mixer.usbOut">配信へPCゲーム音 (USB)</span></label>
                 <label class="inline-switch hdmi-only"><input type="checkbox" data-addr="281" /><span data-i18n="mixer.hdmiOut">配信へHDMI音</span></label>
                 <label class="inline-switch"><input type="checkbox" data-addr="278" /><span data-i18n="mixer.streamMon">配信音をモニター確認</span></label>
@@ -365,6 +374,25 @@
               </div>
             </div>
             <div class="vfx-preset-grid" id="vfx-preset-grid"></div>
+
+            <!-- Selected Preset Variations (5-6 finely tuned types per base preset) -->
+            <div class="vfx-variants-box hidden" id="vfx-variants-box">
+              <div class="vfx-variants-head">
+                <span class="vfx-variants-title" id="vfx-variants-title">バリエーション選択</span>
+                <span class="vfx-live-readout" id="vfx-live-readout">Trn: -- / Fmt: -- / Corr: -- / Wet: --</span>
+              </div>
+              <div class="vfx-variant-grid" id="vfx-variant-grid"></div>
+            </div>
+
+            <!-- Per-Element Quick Incremental Tweak Pad -->
+            <div class="vfx-tweak-box" id="vfx-tweak-box">
+              <div class="vfx-tweak-head">
+                <strong>要素別クイック微調整（通話しながら少しずつ変更して聴き比べ）</strong>
+                <span class="badge">LIVE FINE-TUNE</span>
+              </div>
+              <div class="vfx-tweak-rows" id="vfx-tweak-rows"></div>
+            </div>
+
             <p class="vfx-hint" data-i18n-html="vfx.presetsHint"></p>
           </div>
 
@@ -512,6 +540,39 @@
                 <button class="btn-mini btn-primary" id="btn-import-zgpreset" data-i18n="presets.import">.zgpreset を読み込む...</button>
               </div>
             </div>
+            <div class="slot-mapping-box" id="slot-mapping-card">
+              <div class="slot-mapping-head">
+                <div>
+                  <strong>ZG01 本体 [1 / 2 / 3] ボタン連動設定</strong>
+                  <span class="badge">HW 1-2-3 SLOTS</span>
+                </div>
+                <label class="inline-switch" title="ONにすると本体の 1/2/3 ボタンを押した時に割り当てた配信シーン／プリセットを自動適用します">
+                  <input type="checkbox" id="chk-slot-app-link" />
+                  <span>物理 1/2/3 でアプリ連動</span>
+                </label>
+              </div>
+              <p class="slot-mapping-hint">
+                本体フラッシュへは選択中スロット (1/2/3) の Game Effect が保存されます。アプリ連動を ON にすると、実機の 1/2/3 ボタン押下で下のシーン／フルプリセットも一発切替できます。
+              </p>
+              <div class="slot-mapping-rows">
+                <div class="slot-map-row">
+                  <button class="btn-mini slot-sel-mini" data-hw-slot="0">SLOT 1</button>
+                  <select class="mini-select slot-map-select" data-slot-map="0"></select>
+                  <button class="btn-mini btn-primary slot-save-mini" data-slot-save="0">1に本体保存</button>
+                </div>
+                <div class="slot-map-row">
+                  <button class="btn-mini slot-sel-mini" data-hw-slot="1">SLOT 2</button>
+                  <select class="mini-select slot-map-select" data-slot-map="1"></select>
+                  <button class="btn-mini btn-primary slot-save-mini" data-slot-save="1">2に本体保存</button>
+                </div>
+                <div class="slot-map-row">
+                  <button class="btn-mini slot-sel-mini" data-hw-slot="2">SLOT 3</button>
+                  <select class="mini-select slot-map-select" data-slot-map="2"></select>
+                  <button class="btn-mini btn-primary slot-save-mini" data-slot-save="2">3に本体保存</button>
+                </div>
+              </div>
+            </div>
+
             <div class="preset-save-bar">
               <input type="text" id="preset-name-input" placeholder="プリセット名を入力 (例: 配信用クリアボイス)" />
               <select id="preset-cat-select">
@@ -552,6 +613,10 @@
       </section>
     </main>
 
+    <!-- Right-side Dockable ZG01 Real-Time Hardware Twin Panel -->
+    <aside class="hw-dock-panel hidden" id="hw-dock-panel"></aside>
+    </div>
+
     <!-- Bottom Always-On Compact 60fps Mini Spectrum Analyzer Bar -->
     <footer class="spectrum-footer" id="spectrum-footer">
       <div class="spec-foot-left">
@@ -577,6 +642,7 @@
   <script src="audio-analyzer.js"></script>
   <script src="sampler-engine.js"></script>
   <script src="hum-synth.js"></script>
+  <script src="zg01-hardware-view.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

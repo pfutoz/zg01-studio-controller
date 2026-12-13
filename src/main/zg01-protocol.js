@@ -144,6 +144,42 @@ function buildParamWriteFrame(address, devValue) {
   ]);
 }
 
+/** 任意アドレスの現在パラメータ値を読み取る Yamaha SysEx（14バイト）を生成する */
+function buildParamReadFrame(address) {
+  const flag = Math.floor(address / 128) & 0x7f;
+  const id = (address % 128) & 0x7f;
+  return Buffer.from([
+    0xf0, 0x43, 0x30,
+    0x3e, 0x14, 0x01,
+    0x01, 0x00, flag,
+    id, 0x00, 0x00,
+    0x00, 0xf7,
+  ]);
+}
+
+/**
+ * ZG01 からの 19バイト Parameter Change SysEx（Read応答・物理操作通知）をデコードする
+ * フォーマット: F0 43 10 3E 14 01 01 00 <flag> <id> 00 00 00 00 00 <d0> <d1> <d2> F7
+ */
+function decodeParamChangeSysEx(sysex) {
+  if (
+    sysex.length !== 19 ||
+    sysex[0] !== 0xf0 ||
+    sysex[1] !== 0x43 ||
+    sysex[2] !== 0x10 ||
+    sysex[3] !== 0x3e ||
+    sysex[4] !== 0x14 ||
+    sysex[5] !== 0x01 ||
+    sysex[6] !== 0x01 ||
+    sysex[18] !== 0xf7
+  ) {
+    return null;
+  }
+  const address = ((sysex[8] & 0x7f) << 7) | (sysex[9] & 0x7f);
+  const devValue = decodeBase128(sysex[15], sysex[16], sysex[17]);
+  return { address, devValue };
+}
+
 /** 現在の設定を ZG01 本体のフラッシュメモリに保存するコマンド */
 function buildSaveFrame() {
   return Buffer.from([
@@ -287,6 +323,8 @@ module.exports = {
   packSysEx512,
   extractRawSysExStream,
   buildParamWriteFrame,
+  buildParamReadFrame,
+  decodeParamChangeSysEx,
   buildSaveFrame,
   buildResetFrame,
   buildKeepaliveFrame,

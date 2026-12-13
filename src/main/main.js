@@ -30,8 +30,54 @@ for (const c of controlMap) {
 }
 
 let mainWindow = null;
+let hardwareWindow = null;
+let hwAlwaysOnTop = false;
 const transport = new YsusbTransport();
 let lastStatus = { connected: false, error: null, deviceInfo: null };
+
+/** 開いている全ウィンドウ（メイン＋独立ZG01ビジュアル）へ安全に IPC 送信する */
+function broadcastToWindows(channel, payload) {
+  for (const win of [mainWindow, hardwareWindow]) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(channel, payload);
+    }
+  }
+}
+
+/** 1/2/3 ボタンのアプリ連動マッピング設定ファイルのパスを返す */
+function getSlotMappingsPath() {
+  return path.join(app.getPath('userData'), 'slot-mappings.json');
+}
+
+function loadSlotMappings() {
+  const defaults = {
+    enabled: false,
+    slots: {
+      0: { type: 'none', id: '', label: '' },
+      1: { type: 'none', id: '', label: '' },
+      2: { type: 'none', id: '', label: '' },
+    },
+  };
+  try {
+    const p = getSlotMappingsPath();
+    if (!fs.existsSync(p)) return defaults;
+    const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
+    return {
+      enabled: Boolean(raw.enabled),
+      slots: {
+        0: { ...defaults.slots[0], ...(raw.slots?.[0] || {}) },
+        1: { ...defaults.slots[1], ...(raw.slots?.[1] || {}) },
+        2: { ...defaults.slots[2], ...(raw.slots?.[2] || {}) },
+      },
+    };
+  } catch (_) {
+    return defaults;
+  }
+}
+
+function saveSlotMappings(data) {
+  fs.writeFileSync(getSlotMappingsPath(), JSON.stringify(data, null, 2), 'utf8');
+}
 
 /** ユーザープリセット（JSON）の保存先ディレクトリを取得・作成する */
 function getUserPresetsDir() {
@@ -100,10 +146,52 @@ function getIconPath() {
   return raw.replace('app.asar', 'app.asar.unpacked');
 }
 
-/** メインウィンドウを生成する */
-function getIconPath() {
-  const raw = path.join(__dirname, '../../assets/icon.ico');
-  return raw.replace('app.asar', 'app.asar.unpacked');
+/** 独立した ZG01 リアルタイムビジュアルウィンドウを生成する */
+function createHardwareWindow() {
+  if (hardwareWindow && !hardwareWindow.isDestroyed()) {
+    hardwareWindow.show();
+    hardwareWindow.focus();
+    return;
+  }
+
+  let x;
+  let y;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    const b = mainWindow.getBounds();
+    x = b.x + b.width + 12;
+    y = b.y;
+  }
+
+  hardwareWindow = new BrowserWindow({
+    width: 450,
+    height: 700,
+    minWidth: 360,
+    minHeight: 540,
+    x,
+    y,
+    backgroundColor: '#0b0e14',
+    title: 'ZG01 Live Hardware View',
+    icon: getIconPath(),
+    autoHideMenuBar: true,
+    alwaysOnTop: hwAlwaysOnTop,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  hardwareWindow.loadFile(path.join(__dirname, '../renderer/hardware-window.html'));
+  hardwareWindow.on('closed', () => {
+    hardwareWindow = null;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('zg01:hw-window-state', { open: false, alwaysOnTop: hwAlwaysOnTop });
+    }
+  });
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('zg01:hw-window-state', { open: true, alwaysOnTop: hwAlwaysOnTop });
+  }
 }
 
 /** メインウィンドウを生成する */
@@ -125,6 +213,12 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    if (hardwareWindow && !hardwareWindow.isDestroyed()) {
+      hardwareWindow.close();
+    }
+  });
 }
 
 // ハードウェア通信イベントを Renderer プロセスへ転送
@@ -134,15 +228,11 @@ transport.on('error', () => {
 
 transport.on('status', (s) => {
   lastStatus = s;
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('zg01:status', s);
-  }
+  broadcastToWindows('zg01:status', s);
 });
 
 transport.on('meters', (m) => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('zg01:meters', m);
-  }
+  broadcastToWindows('zg01:meters', m);
 });
 
 transport.on('stateDump', (fields) => {
@@ -154,9 +244,18 @@ transport.on('stateDump', (fields) => {
     stateValues[address] = userVal;
     updates[address] = userVal;
   }
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('zg01:state-updated', updates);
-  }
+  broadcastToWindows('zg01:state-updated', updates);
+});
+
+transport.on('paramChange', ({ address, devValue }) => {
+  const ctrl = controlByAddress.get(address);
+  if (!ctrl) return;
+  const userVal = protocol.devToUser(ctrl.conv, devValue);
+  stateValues[address] = userVal;
+  broadcastToWindows('zg01:param-changed', {
+    updates: { [address]: userVal },
+    source: 'hardware',
+  });
 });
 
 // ---- IPC ハンドラ登録（Renderer からの要求を処理） ----
@@ -184,6 +283,10 @@ ipcMain.handle('zg01:set-param', (_, { address, userValue }) => {
   const devVal = protocol.userToDev(ctrl.conv, clamped);
   stateValues[address] = clamped;
   const ok = transport.writeParam(address, devVal);
+  broadcastToWindows('zg01:param-changed', {
+    updates: { [address]: clamped },
+    source: 'app',
+  });
   return { ok, address, userValue: clamped, devVal };
 });
 
@@ -193,6 +296,10 @@ ipcMain.handle('zg01:set-param-dev', (_, { address, devValue }) => {
   const userVal = protocol.devToUser(ctrl.conv, devValue);
   stateValues[address] = userVal;
   const ok = transport.writeParam(address, devValue);
+  broadcastToWindows('zg01:param-changed', {
+    updates: { [address]: userVal },
+    source: 'app',
+  });
   return { ok, address, userValue: userVal, devValue };
 });
 
@@ -208,12 +315,97 @@ ipcMain.handle('zg01:set-params-batch', (_, items) => {
     updates[address] = clamped;
     if (transport.writeParam(address, devVal)) applied++;
   }
+  if (Object.keys(updates).length > 0) {
+    broadcastToWindows('zg01:param-changed', { updates, source: 'app' });
+  }
   return { ok: true, applied, updates };
 });
 
 ipcMain.handle('zg01:save-to-device', () => ({ ok: transport.saveToDevice() }));
 ipcMain.handle('zg01:reset-device', () => ({ ok: transport.resetDevice() }));
-ipcMain.handle('zg01:request-state-read', () => ({ ok: transport.requestStateRead() }));
+ipcMain.handle('zg01:request-state-read', () => {
+  const ok1 = transport.requestStateRead();
+  const ok2 = transport.syncHardwareState();
+  return { ok: ok1 || ok2 };
+});
+
+/** ZG01 本体の 1 / 2 / 3 スロット (0/1/2) を切り替える */
+ipcMain.handle('zg01:select-hw-slot', (_, slotIndex) => {
+  const idx = Math.max(0, Math.min(2, Number(slotIndex) || 0));
+  const items = [
+    { address: 372, userValue: idx },
+    { address: 112, userValue: idx === 0 ? 1 : 0 },
+    { address: 113, userValue: idx === 1 ? 1 : 0 },
+    { address: 114, userValue: idx === 2 ? 1 : 0 },
+  ];
+  const updates = {};
+  for (const { address, userValue } of items) {
+    stateValues[address] = userValue;
+    updates[address] = userValue;
+    transport.writeParam(address, userValue);
+  }
+  broadcastToWindows('zg01:param-changed', { updates, source: 'app' });
+  // スロット切替後に Game FX の状態を本体から再同期
+  setTimeout(() => {
+    if (transport.connected) {
+      transport.readParam(157);
+      transport.readParam(213);
+      transport.readParam(137);
+      transport.readParam(138);
+    }
+  }, 150);
+  return { ok: true, slotIndex: idx, updates };
+});
+
+/** 指定した本体スロット (1/2/3 -> 0/1/2) を選択状態にしてフラッシュへ永続保存する */
+ipcMain.handle('zg01:save-to-slot', (_, slotIndex) => {
+  if (!transport.connected) return { ok: false, error: 'Not connected' };
+  const idx = Math.max(0, Math.min(2, Number(slotIndex) || 0));
+  if (stateValues[372] !== idx) {
+    stateValues[372] = idx;
+    transport.writeParam(372, idx);
+    broadcastToWindows('zg01:param-changed', { updates: { 372: idx }, source: 'app' });
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        resolve({ ok: transport.saveToDevice(), slotIndex: idx });
+      }, 80);
+    });
+  }
+  return { ok: transport.saveToDevice(), slotIndex: idx };
+});
+
+ipcMain.handle('zg01:get-slot-mappings', () => loadSlotMappings());
+ipcMain.handle('zg01:set-slot-mappings', (_, data) => {
+  saveSlotMappings(data);
+  broadcastToWindows('zg01:slot-mappings-updated', data);
+  return { ok: true };
+});
+
+ipcMain.handle('zg01:open-hw-window', () => {
+  createHardwareWindow();
+  return { ok: true, open: true, alwaysOnTop: hwAlwaysOnTop };
+});
+ipcMain.handle('zg01:close-hw-window', () => {
+  if (hardwareWindow && !hardwareWindow.isDestroyed()) {
+    hardwareWindow.close();
+  }
+  return { ok: true, open: false, alwaysOnTop: hwAlwaysOnTop };
+});
+ipcMain.handle('zg01:get-hw-window-state', () => ({
+  open: Boolean(hardwareWindow && !hardwareWindow.isDestroyed()),
+  alwaysOnTop: hwAlwaysOnTop,
+}));
+ipcMain.handle('zg01:set-hw-always-on-top', (_, flag) => {
+  hwAlwaysOnTop = Boolean(flag);
+  if (hardwareWindow && !hardwareWindow.isDestroyed()) {
+    hardwareWindow.setAlwaysOnTop(hwAlwaysOnTop);
+  }
+  broadcastToWindows('zg01:hw-window-state', {
+    open: Boolean(hardwareWindow && !hardwareWindow.isDestroyed()),
+    alwaysOnTop: hwAlwaysOnTop,
+  });
+  return { ok: true, alwaysOnTop: hwAlwaysOnTop };
+});
 
 ipcMain.handle('zg01:check-official-app', () => {
   return new Promise((resolve) => {
@@ -267,6 +459,9 @@ ipcMain.handle('zg01:load-preset', (_, id) => {
     updates[address] = clamped;
     if (transport.writeParam(address, devVal)) applied++;
   }
+  if (Object.keys(updates).length > 0) {
+    broadcastToWindows('zg01:param-changed', { updates, source: 'app' });
+  }
   return { ok: true, applied, name: data.name, updates };
 });
 
@@ -290,6 +485,9 @@ function applyZgPresetFromPath(filePath) {
     stateValues[address] = userVal;
     updates[address] = userVal;
     if (transport.writeParam(address, devValue)) applied++;
+  }
+  if (Object.keys(updates).length > 0) {
+    broadcastToWindows('zg01:param-changed', { updates, source: 'app' });
   }
   return {
     ok: true,

@@ -13,10 +13,19 @@ contextBridge.exposeInMainWorld('zg01', {
   setParam: (address, userValue) => ipcRenderer.invoke('zg01:set-param', { address, userValue }),
   setParamDev: (address, devValue) => ipcRenderer.invoke('zg01:set-param-dev', { address, devValue }),
   setParamsBatch: (items) => ipcRenderer.invoke('zg01:set-params-batch', items),
-  // 本体メモリ保存・リセット・状態読み込み要求
+  // 本体メモリ保存・リセット・状態読み込み要求・1/2/3 スロット操作
   saveToDevice: () => ipcRenderer.invoke('zg01:save-to-device'),
   resetDevice: () => ipcRenderer.invoke('zg01:reset-device'),
   requestStateRead: () => ipcRenderer.invoke('zg01:request-state-read'),
+  selectHwSlot: (slotIndex) => ipcRenderer.invoke('zg01:select-hw-slot', slotIndex),
+  saveToSlot: (slotIndex) => ipcRenderer.invoke('zg01:save-to-slot', slotIndex),
+  getSlotMappings: () => ipcRenderer.invoke('zg01:get-slot-mappings'),
+  setSlotMappings: (data) => ipcRenderer.invoke('zg01:set-slot-mappings', data),
+  // 独立 ZG01 ビジュアルウィンドウ制御
+  openHwWindow: () => ipcRenderer.invoke('zg01:open-hw-window'),
+  closeHwWindow: () => ipcRenderer.invoke('zg01:close-hw-window'),
+  getHwWindowState: () => ipcRenderer.invoke('zg01:get-hw-window-state'),
+  setHwAlwaysOnTop: (flag) => ipcRenderer.invoke('zg01:set-hw-always-on-top', flag),
   // 公式 Yamaha ZG Controller の起動有無チェック
   checkOfficialApp: () => ipcRenderer.invoke('zg01:check-official-app'),
   // プリセット管理（一覧・保存・削除・読込・.zgpreset インポート）
@@ -42,5 +51,20 @@ contextBridge.exposeInMainWorld('zg01', {
     const fn = (_, data) => cb(data);
     ipcRenderer.on('zg01:state-updated', fn);
     return () => ipcRenderer.removeListener('zg01:state-updated', fn);
+  },
+  onParamChanged: (cb) => {
+    const fn = (_, data) => cb(data);
+    ipcRenderer.on('zg01:param-changed', fn);
+    return () => ipcRenderer.removeListener('zg01:param-changed', fn);
+  },
+  onHwWindowState: (cb) => {
+    const fn = (_, data) => cb(data);
+    ipcRenderer.on('zg01:hw-window-state', fn);
+    return () => ipcRenderer.removeListener('zg01:hw-window-state', fn);
+  },
+  onSlotMappingsUpdated: (cb) => {
+    const fn = (_, data) => cb(data);
+    ipcRenderer.on('zg01:slot-mappings-updated', fn);
+    return () => ipcRenderer.removeListener('zg01:slot-mappings-updated', fn);
   },
 });

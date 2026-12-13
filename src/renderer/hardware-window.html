@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZG01 Live Hardware View</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="hw-popout-body">
+  <div id="hw-popout-mount" class="hw-popout-mount"></div>
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="zg01-hardware-view.js"></script>
+  <script>
+    (async function () {
+      const init = await window.zg01.getInitData();
+      const winState = await window.zg01.getHwWindowState();
+      const toastEl = document.getElementById('toast');
+      const showToast = (msg) => {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('hidden');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.add('hidden'), 2200);
+      };
+
+      const view = window.createZg01HardwareView(document.getElementById('hw-popout-mount'), {
+        isPopout: true,
+        initialLocked: true,
+        initialAlwaysOnTop: winState.alwaysOnTop,
+        initialValues: init.values,
+        initialStatus: init.status,
+        onSaveSlot: async (slotIdx) => {
+          const r = await window.zg01.saveToSlot(slotIdx);
+          showToast(r.ok ? `SLOT ${slotIdx + 1} を本体フラッシュに保存しました` : '保存に失敗しました（未接続）');
+        },
+      });
+
+      window.zg01.onStatus((s) => view.setStatus(s));
+      window.zg01.onMeters((m) => view.updateMeters(m));
+      window.zg01.onStateUpdated((updates) => view.updateValues(updates));
+      window.zg01.onParamChanged(({ updates }) => view.updateValues(updates));
+      window.zg01.onHwWindowState((st) => view.setAlwaysOnTop(st.alwaysOnTop));
+    })();
+  </script>
+</body>
+</html>

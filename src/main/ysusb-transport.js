@@ -130,9 +130,26 @@ function findZg01DevicePath() {
   return foundPath;
 }
 
+// 接続直後に一括同期する主要ハードウェアパラメータ（物理フェーダー・ノブ・1/2/3ボタン・ミキサー等）
+const INITIAL_SYNC_ADDRESSES = [
+  0, 1, 40, 41, 42, 43, 44, 45, 59, 91, 96,
+  112, 113, 114, 157, 213,
+  232, 233, 234, 235, 236, 237, 238,
+  258, 259, 260,
+  269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 280, 281,
+  368, 369, 370, 371, 372, 373, 374,
+];
+
+// 物理操作の取りこぼしを防ぐための軽量ラウンドロビン監視対象（物理フェーダー 40 は毎回ポーリング）
+const ROUND_ROBIN_HW_ADDRESSES = [
+  237, 368, 1, 0, 232, 233, 234, 235, 236,
+  258, 259, 112, 113, 114, 372,
+  44, 45, 59, 91, 96, 369, 370, 371,
+];
+
 /**
  * Yamaha ZG01 との USB バルク通信を管理するトランスポートクラス
- * イベント: 'status', 'meters', 'stateDump', 'sysex', 'error'
+ * イベント: 'status', 'meters', 'stateDump', 'paramChange', 'sysex', 'error'
  */
 class YsusbTransport extends EventEmitter {
   constructor() {
@@ -146,6 +163,9 @@ class YsusbTransport extends EventEmitter {
     this.deviceInfo = null;
     this.pollTimer = null;       // 25ms間隔の受信ポーリングタイマー
     this.keepaliveTimer = null;  // 1秒間隔の Keepalive 送信タイマー
+    this.hwPollTimer = null;     // 120ms間隔の物理フェーダー／ノブ軽量監視タイマー
+    this.hwPollCursor = 0;
+    this.lastParamDevValues = new Map();
     this.reconnectTimer = null;  // 切断時の自動再接続タイマー（ZG01/ZG02差し替え対応）
     this.rxBuf = Buffer.alloc(RX_BUF_SIZE);
     this.rxStreamState = { acc: [] };
@@ -226,9 +246,15 @@ class YsusbTransport extends EventEmitter {
     this.pollTimer = setInterval(() => this._pollRx(), 25);
 
     // 初期化シーケンスをわずかに間隔を空けて確実に送信（メーター配信セッション開始）
+    this.lastParamDevValues.clear();
+    this.hwPollCursor = 0;
     this.sendFrame(protocol.buildKeepaliveFrame());
     setTimeout(() => { if (this.connected) this.sendFrame(protocol.buildDirtyFlagReadFrame(0x08)); }, 60);
     setTimeout(() => { if (this.connected) this.sendFrame(protocol.buildStateReadFrame(0x03)); }, 140);
+    setTimeout(() => { if (this.connected) this.syncHardwareState(); }, 240);
+
+    // 物理フェーダー（addr 40）と物理ノブ／ボタンを軽量ポーリングしてリアルタイム追従
+    this.hwPollTimer = setInterval(() => this._pollPhysicalControls(), 120);
 
     let keepaliveTicks = 0;
     this.keepaliveTimer = setInterval(() => {
@@ -258,6 +284,11 @@ class YsusbTransport extends EventEmitter {
       clearInterval(this.keepaliveTimer);
       this.keepaliveTimer = null;
     }
+    if (this.hwPollTimer) {
+      clearInterval(this.hwPollTimer);
+      this.hwPollTimer = null;
+    }
+    this.lastParamDevValues.clear();
     if (this.handle && this.connected) {
       const closeIn = Buffer.alloc(4);
       closeIn.writeUInt32LE(this.portId, 0);
@@ -337,7 +368,36 @@ class YsusbTransport extends EventEmitter {
 
   /** 指定アドレスのパラメータをデバイス値で書き込む */
   writeParam(address, devValue) {
+    this.lastParamDevValues.set(address, devValue);
     return this.sendFrame(protocol.buildParamWriteFrame(address, devValue));
+  }
+
+  /** 指定アドレスの現在値を本体へ問い合わせる */
+  readParam(address) {
+    return this.sendFrame(protocol.buildParamReadFrame(address));
+  }
+
+  /** 物理フェーダー・ノブ・1/2/3ボタン・主要ミキサー状態を段階的に全同期する */
+  syncHardwareState() {
+    if (!this.connected) return false;
+    INITIAL_SYNC_ADDRESSES.forEach((addr, idx) => {
+      setTimeout(() => {
+        if (this.connected) this.readParam(addr);
+      }, idx * 10);
+    });
+    return true;
+  }
+
+  /** 物理マイクフェーダー（毎回）＋他の物理ノブ／ボタン（ラウンドロビン2件）を軽量ポーリング */
+  _pollPhysicalControls() {
+    if (!this.connected) return;
+    // 物理マイクフェーダー (addr 40) は毎ティック (120ms) 問い合わせて滑らかに追従
+    this.readParam(40);
+    for (let k = 0; k < 2; k++) {
+      const addr = ROUND_ROBIN_HW_ADDRESSES[this.hwPollCursor % ROUND_ROBIN_HW_ADDRESSES.length];
+      this.hwPollCursor = (this.hwPollCursor + 1) % ROUND_ROBIN_HW_ADDRESSES.length;
+      this.readParam(addr);
+    }
   }
 
   /** 現在の設定を ZG01 本体フラッシュに永続保存する */
@@ -397,6 +457,15 @@ class YsusbTransport extends EventEmitter {
         const stateFields = protocol.decodeMicStateDump(sysex);
         if (stateFields) {
           this.emit('stateDump', stateFields);
+          continue;
+        }
+        const paramMsg = protocol.decodeParamChangeSysEx(sysex);
+        if (paramMsg) {
+          const prev = this.lastParamDevValues.get(paramMsg.address);
+          if (prev !== paramMsg.devValue) {
+            this.lastParamDevValues.set(paramMsg.address, paramMsg.devValue);
+            this.emit('paramChange', paramMsg);
+          }
           continue;
         }
         this.emit('sysex', sysex);

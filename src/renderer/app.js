@@ -28,12 +28,46 @@
   let micEqCanvas = null;
   let monEqCanvas = null;
   let gameEqCanvas = null;
+  let hwDockView = null;
+  let slotMappings = {
+    enabled: false,
+    slots: {
+      0: { type: 'none', id: '', label: '' },
+      1: { type: 'none', id: '', label: '' },
+      2: { type: 'none', id: '', label: '' },
+    },
+  };
+  let lastAppliedMappedSlot = -1;
+  let lastMappedTriggerTs = 0;
+
+  function getActiveHwSlot() {
+    const v = Number(values[372]);
+    if (v === 0 || v === 1 || v === 2) return v;
+    if (values[113]) return 1;
+    if (values[114]) return 2;
+    return 0;
+  }
+
+  function refreshHwSlotButtons() {
+    const active = getActiveHwSlot();
+    document.querySelectorAll('[data-hw-slot]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.hwSlot) === active);
+    });
+    const saveBtn = document.getElementById('btn-save');
+    if (saveBtn) {
+      saveBtn.title = `選択中の本体スロット (SLOT ${active + 1}) にフラッシュ保存`;
+    }
+  }
 
   /** ローカル値を更新し、紐づく全UI部品およびEQグラフを再描画する */
   function notifyBindings(address, val) {
     values[address] = val;
     const list = bindings.get(address);
     if (list) list.forEach((fn) => fn(val));
+    if (hwDockView) hwDockView.updateValues({ [address]: val });
+    if (address === 372 || address === 112 || address === 113 || address === 114) {
+      refreshHwSlotButtons();
+    }
     if ((address >= 288 && address <= 307) || address === 17) refreshMicEqCanvas();
     if ((address >= 348 && address <= 367) || address === 238) refreshMonEqCanvas();
     if ((address >= 308 && address <= 347) || address === 213 || address === 157) refreshGameEqCanvas();
@@ -89,6 +123,7 @@
       document.title = 'ZG Studio Controller (Standalone)';
       txt.textContent = window.zgI18n.t('conn.disconnected');
     }
+    if (hwDockView) hwDockView.setStatus(s);
   }
   updateStatus(init.status);
   window.zg01.onStatus(updateStatus);
@@ -110,6 +145,25 @@
       notifyBindings(Number(addrStr), val);
     }
     showToast(`Synced ${Object.keys(updates).length} parameters from ZG01`);
+  });
+
+  // 物理操作（フェーダー・ノブ・1/2/3ボタン）や別ウィンドウからのリアルタイム変更を無音同期
+  window.zg01.onParamChanged(({ updates, source }) => {
+    if (!updates) return;
+    let hwSlotChanged = null;
+    for (const [addrStr, val] of Object.entries(updates)) {
+      const addr = Number(addrStr);
+      const prev = values[addr];
+      notifyBindings(addr, val);
+      if (source === 'hardware' && addr === 372 && prev !== val) {
+        hwSlotChanged = Number(val);
+      } else if (source === 'hardware' && (addr === 112 || addr === 113 || addr === 114) && val === 1 && prev !== 1) {
+        hwSlotChanged = addr - 112;
+      }
+    }
+    if (hwSlotChanged !== null && slotMappings.enabled) {
+      triggerMappedSlotAction(hwSlotChanged, true);
+    }
   });
 
   // Check official Yamaha ZG Controller
@@ -166,9 +220,95 @@
       showToast('Standalone Mode：本体保存は ZG01 / ZG02 接続時に有効です（プリセットタブでPCへ保存できます）');
       return;
     }
-    const r = await window.zg01.saveToDevice();
-    showToast(r.ok ? '現在の設定を本体フラッシュメモリに保存しました' : '保存に失敗しました');
+    const slot = getActiveHwSlot();
+    const r = await window.zg01.saveToSlot(slot);
+    showToast(r.ok ? `SLOT ${slot + 1} を含む現在の設定を本体フラッシュメモリに保存しました` : '保存に失敗しました');
   });
+
+  // ヘッダー＆プリセット画面の 1 / 2 / 3 スロット切替ボタン
+  document.querySelectorAll('[data-hw-slot]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idx = Number(btn.dataset.hwSlot);
+      await window.zg01.selectHwSlot(idx);
+      showToast(`ZG01 本体スロット [${idx + 1}] を選択しました`);
+      if (slotMappings.enabled) {
+        await triggerMappedSlotAction(idx, false);
+      }
+    });
+  });
+
+  // プリセット画面の各スロット個別「1/2/3に本体保存」ボタン
+  document.querySelectorAll('[data-slot-save]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!lastStatusObj?.connected) {
+        showToast('ZG01 / ZG02 が未接続のため本体保存できません');
+        return;
+      }
+      const idx = Number(btn.dataset.slotSave);
+      await window.zg01.selectHwSlot(idx);
+      const r = await window.zg01.saveToSlot(idx);
+      showToast(r.ok ? `現在の設定を本体 SLOT ${idx + 1} にフラッシュ保存しました` : '本体保存に失敗しました');
+    });
+  });
+
+  // 右サイドドック ZG01 ビジュアルパネル & 独立ポップアウトウィンドウ制御
+  const hwDockPanel = document.getElementById('hw-dock-panel');
+  const btnHwDockToggle = document.getElementById('btn-hw-dock-toggle');
+  const btnHwPopout = document.getElementById('btn-hw-popout');
+
+  function setHwDockOpen(open) {
+    hwDockPanel.classList.toggle('hidden', !open);
+    btnHwDockToggle.classList.toggle('active', open);
+    setTimeout(() => {
+      if (micEqCanvas) micEqCanvas.resize();
+      if (monEqCanvas) monEqCanvas.resize();
+      if (gameEqCanvas) gameEqCanvas.resize();
+    }, 30);
+  }
+
+  if (window.createZg01HardwareView) {
+    hwDockView = window.createZg01HardwareView(hwDockPanel, {
+      isPopout: false,
+      initialLocked: true,
+      initialValues: values,
+      initialStatus: init.status,
+      onWriteParam: (addr, val) => writeParam(addr, val),
+      onSelectSlot: async (idx) => {
+        await window.zg01.selectHwSlot(idx);
+        showToast(`ZG01 本体スロット [${idx + 1}] を選択しました`);
+        if (slotMappings.enabled) await triggerMappedSlotAction(idx, false);
+      },
+      onSaveSlot: async (idx) => {
+        if (!lastStatusObj?.connected) {
+          showToast('ZG01 / ZG02 未接続のため本体保存できません');
+          return;
+        }
+        const r = await window.zg01.saveToSlot(idx);
+        showToast(r.ok ? `SLOT ${idx + 1} を本体フラッシュに保存しました` : '保存に失敗しました');
+      },
+      onPopoutToggle: async () => {
+        setHwDockOpen(false);
+        await window.zg01.openHwWindow();
+      },
+      onCloseDock: () => setHwDockOpen(false),
+    });
+  }
+
+  btnHwDockToggle.addEventListener('click', () => {
+    setHwDockOpen(hwDockPanel.classList.contains('hidden'));
+  });
+  btnHwPopout.addEventListener('click', async () => {
+    const st = await window.zg01.getHwWindowState();
+    if (st.open) {
+      await window.zg01.closeHwWindow();
+    } else {
+      await window.zg01.openHwWindow();
+    }
+  });
+  window.zg01.onHwWindowState((st) => {
+    btnHwPopout.classList.toggle('active', Boolean(st?.open));
+  });
+  refreshHwSlotButtons();
   document.getElementById('btn-reset').addEventListener('click', async () => {
     if (!lastStatusObj?.connected) {
       showToast('ZG01 / ZG02 が未接続のためリセットはスキップされました');
@@ -340,6 +480,33 @@
 
   const meterDom = {}; // key -> { fill, peak }
   const faderBank = document.getElementById('stream-fader-bank');
+  const hwLockChk = document.getElementById('chk-hw-lock-mode');
+  let micStripEl = null;
+  let micFaderEl = null;
+  let micValLabelEl = null;
+
+  function syncMicPhysicalLockState() {
+    if (!micStripEl) return;
+    const lockModeOn = hwLockChk ? hwLockChk.checked : false;
+    micStripEl.classList.toggle('hw-locked', lockModeOn);
+    if (lockModeOn && values[40] !== undefined) {
+      const phys = Number(values[40]);
+      // 物理フェーダー追従モードON時は、実際の配信MIC音量 (addr 271) も実機物理位置へ同期する
+      if (Number(values[271]) !== phys) {
+        writeParam(271, phys);
+      }
+    }
+    if (micFaderEl && values[271] !== undefined) {
+      const v = Number(values[271]);
+      micFaderEl.value = v;
+      if (micValLabelEl) {
+        micValLabelEl.textContent = lockModeOn
+          ? `SYNC ${Math.round((v / 127) * 100)}% (${v})`
+          : `${Math.round((v / 127) * 100)}% (${v})`;
+      }
+    }
+  }
+  if (hwLockChk) hwLockChk.addEventListener('change', syncMicPhysicalLockState);
 
   for (const s of streamStrips) {
     const strip = document.createElement('div');
@@ -351,6 +518,30 @@
     const sub = document.createElement('div');
     sub.className = 'strip-sub';
     sub.textContent = s.sub;
+
+    let physBox = null;
+    if (s.id === 'mic') {
+      micStripEl = strip;
+      physBox = document.createElement('div');
+      physBox.className = 'hw-phys-strip-box';
+      physBox.title = 'ZG01 本体の物理マイクフェーダー位置 (addr 40・読み取り専用)';
+      physBox.innerHTML = `
+        <div class="hw-phys-strip-head">
+          <span>PHYS MIC</span>
+          <span class="hw-lock-pill">LOCK</span>
+          <span id="mixer-phys-mic-pct">--%</span>
+        </div>
+        <div class="hw-phys-bar-track"><div class="hw-phys-bar-fill" id="mixer-phys-mic-fill"></div></div>
+      `;
+      const pctEl = physBox.querySelector('#mixer-phys-mic-pct');
+      const fillEl = physBox.querySelector('#mixer-phys-mic-fill');
+      bindAddress(40, (v) => {
+        const pct = Math.round((Math.max(0, Math.min(127, Number(v) || 0)) / 127) * 100);
+        pctEl.textContent = `${pct}%`;
+        fillEl.style.width = `${pct}%`;
+        syncMicPhysicalLockState();
+      });
+    }
 
     const body = document.createElement('div');
     body.className = 'strip-body';
@@ -367,11 +558,25 @@
       fader.className = 'v-fader';
       fader.min = 0;
       fader.max = 127;
-      fader.addEventListener('input', () => writeParam(s.levelAddr, Number(fader.value)));
-      fader.addEventListener('dblclick', () => writeParam(s.levelAddr, 103));
+      fader.addEventListener('input', () => {
+        if (s.id === 'mic' && strip.classList.contains('hw-locked')) return;
+        writeParam(s.levelAddr, Number(fader.value));
+      });
+      fader.addEventListener('dblclick', () => {
+        if (s.id === 'mic' && strip.classList.contains('hw-locked')) return;
+        writeParam(s.levelAddr, 103);
+      });
+      if (s.id === 'mic') {
+        micFaderEl = fader;
+        micValLabelEl = valLabel;
+      }
       bindAddress(s.levelAddr, (v) => {
         fader.value = v;
-        valLabel.textContent = `${Math.round((v / 127) * 100)}% (${v})`;
+        if (s.id === 'mic' && strip.classList.contains('hw-locked')) {
+          valLabel.textContent = `SYNC ${Math.round((v / 127) * 100)}% (${v})`;
+        } else {
+          valLabel.textContent = `${Math.round((v / 127) * 100)}% (${v})`;
+        }
       });
       fWrap.appendChild(fader);
       body.appendChild(fWrap);
@@ -395,6 +600,15 @@
 
     const btns = document.createElement('div');
     btns.className = 'strip-btns';
+    if (s.id === 'mic') {
+      const linkBtn = document.createElement('button');
+      linkBtn.className = 'strip-btn link';
+      linkBtn.textContent = 'HW LINK';
+      linkBtn.title = '物理マイクフェーダーと配信ミキサー音量をハードウェア連動 (addr 371)';
+      bindToggleButton(linkBtn, 371);
+      bindAddress(371, () => syncMicPhysicalLockState());
+      btns.appendChild(linkBtn);
+    }
     if (s.muteAddr !== null) {
       const mBtn = document.createElement('button');
       mBtn.className = 'strip-btn mute';
@@ -410,9 +624,11 @@
       btns.appendChild(fxBtn);
     }
 
-    strip.append(title, sub, body, valLabel, btns);
+    if (physBox) strip.append(title, sub, physBox, body, valLabel, btns);
+    else strip.append(title, sub, body, valLabel, btns);
     faderBank.appendChild(strip);
   }
+  syncMicPhysicalLockState();
 
   // Monitor & Routing Side Panel
   const monPanel = document.getElementById('monitor-routing-panel');
@@ -896,128 +1112,473 @@
   });
 
   // =========================================================================
-  // TAB 4: VOICE FX ワンクリック・ボイチェンプリセット ＆ 詳細コントロール
+  // TAB 4: VOICE FX ワンクリック・ボイチェンプリセット ＆ バリエーション ＆ 詳細コントロール
   // =========================================================================
+  const makeTone = (on, loDb = 0, mdDb = 0, hiDb = 0) => [
+    { address: 76, userValue: on ? 1 : 0 },
+    { address: 77, userValue: 1 }, { address: 78, userValue: 1 }, { address: 79, userValue: Math.round(hiDb * 10) },
+    { address: 82, userValue: 1 }, { address: 83, userValue: Math.round(mdDb * 10) },
+    { address: 86, userValue: 1 }, { address: 87, userValue: 1 }, { address: 88, userValue: Math.round(loDb * 10) },
+  ];
+
+  const makeHarmonyVariant = (id, name, sub, { trn, fmt, corr = 64, lvl = 127, wet = 0, revType = 0, revTime = 18, tone = null, radio = null }) => {
+    const params = [
+      { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+      { address: 47, userValue: 1 }, { address: 48, userValue: 0 },
+      { address: 49, userValue: 64 + trn },
+      { address: 50, userValue: 64 + fmt },
+      { address: 51, userValue: lvl },
+      { address: 52, userValue: corr },
+      { address: 59, userValue: radio ? 1 : 0 },
+      { address: 66, userValue: wet > 0 ? 1 : 0 },
+      { address: 67, userValue: Math.max(1, wet) },
+      { address: 68, userValue: revType },
+      { address: 69, userValue: revTime },
+      ...makeTone(Boolean(tone), tone?.lo || 0, tone?.md || 0, tone?.hi || 0),
+    ];
+    if (radio) {
+      params.push(
+        { address: 60, userValue: 0 },
+        { address: 61, userValue: radio.cut ?? 72 },
+        { address: 62, userValue: radio.drv ?? 10 },
+        { address: 63, userValue: radio.lpf ?? 48 },
+      );
+    }
+    return { id, name, sub, params };
+  };
+
   const voiceFxPresets = [
     {
       id: 'off',
       name: 'OFF（通常ボイス）',
       sub: '全Voice FXをバイパス',
       params: [
-        { address: 44, userValue: 0 }, // Preset Voice Master OFF
+        { address: 44, userValue: 0 },
         { address: 45, userValue: 0 },
-        { address: 47, userValue: 0 }, // Voice Transformer OFF
-        { address: 59, userValue: 0 }, // Voice FX OFF
-        { address: 66, userValue: 0 }, // Voice Reverb OFF
+        { address: 47, userValue: 0 },
+        { address: 59, userValue: 0 },
+        { address: 66, userValue: 0 },
+        { address: 76, userValue: 0 },
       ],
+      variants: [],
     },
     {
       id: 'm2f-natural',
       name: '男子 → 女子（自然め）',
-      sub: 'Transpose +6 / Formant +18',
-      params: [
-        { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, // Voice FX Master & Stream FX ON
-        { address: 47, userValue: 1 }, { address: 48, userValue: 0 },
-        { address: 49, userValue: 70 }, { address: 50, userValue: 82 },
-        { address: 51, userValue: 127 }, { address: 52, userValue: 64 },
-        { address: 59, userValue: 0 }, { address: 66, userValue: 1 },
-        { address: 67, userValue: 18 }, { address: 68, userValue: 0 },
+      sub: '6タイプから声質・音程を選択',
+      defaultVariant: 'm2f-b',
+      variants: [
+        makeHarmonyVariant('m2f-a', 'A: ちょい高め（違和感最小）', '音程+4 / 声質+14 / こもり除去', { trn: 4, fmt: 14, corr: 56, wet: 10, tone: { lo: -4, md: 0, hi: 2.5 } }),
+        makeHarmonyVariant('m2f-b', 'B: 標準バランス（おすすめ）', '音程+6 / 声質+18 / クリアEQ', { trn: 6, fmt: 18, corr: 64, wet: 14, tone: { lo: -6, md: 1, hi: 3.5 } }),
+        makeHarmonyVariant('m2f-c', 'C: フォルマント重視（低音話し向け）', '音程+4 / 声質+26 / ローカット強', { trn: 4, fmt: 26, corr: 64, wet: 14, tone: { lo: -8, md: 1.5, hi: 4 } }),
+        makeHarmonyVariant('m2f-d', 'D: ピッチ高め（お姉さん系）', '音程+8 / 声質+20 / ハイ強め', { trn: 8, fmt: 20, corr: 64, wet: 16, tone: { lo: -6, md: 0, hi: 4.5 } }),
+        makeHarmonyVariant('m2f-e', 'E: ウィスパー＆エア感', '音程+6 / 声質+22 / リバーブ薄め', { trn: 6, fmt: 22, corr: 58, wet: 24, revTime: 22, tone: { lo: -7, md: -1, hi: 5 } }),
+        makeHarmonyVariant('m2f-f', 'F: ケロケロ強め（加工感あり）', '音程+7 / 声質+24 / 補正92', { trn: 7, fmt: 24, corr: 92, wet: 18, tone: { lo: -5, md: 1, hi: 3 } }),
       ],
     },
     {
       id: 'm2f-kawaii',
       name: '男子 → 高音カワボ',
-      sub: 'Transpose +10 / Formant +30',
-      params: [
-        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
-        { address: 47, userValue: 1 }, { address: 48, userValue: 0 },
-        { address: 49, userValue: 74 }, { address: 50, userValue: 94 },
-        { address: 51, userValue: 127 }, { address: 52, userValue: 68 },
-        { address: 59, userValue: 0 }, { address: 66, userValue: 1 },
-        { address: 67, userValue: 22 }, { address: 68, userValue: 0 },
+      sub: '5タイプ（控えめ〜超高音）',
+      defaultVariant: 'kaw-b',
+      variants: [
+        makeHarmonyVariant('kaw-a', 'A: 控えめアニメ声', '音程+8 / 声質+24 / 自然寄り', { trn: 8, fmt: 24, corr: 64, wet: 14, tone: { lo: -6, md: 1, hi: 3.5 } }),
+        makeHarmonyVariant('kaw-b', 'B: 王道カワボ（おすすめ）', '音程+10 / 声質+30 / キラキラEQ', { trn: 10, fmt: 30, corr: 68, wet: 18, tone: { lo: -8, md: 1.5, hi: 4.5 } }),
+        makeHarmonyVariant('kaw-c', 'C: 声質全振り（破綻しにくい）', '音程+7 / 声質+38 / ローカット強', { trn: 7, fmt: 38, corr: 66, wet: 16, tone: { lo: -9, md: 1, hi: 4 } }),
+        makeHarmonyVariant('kaw-d', 'D: 超高音マスコット系', '音程+12 / 声質+36 / 明るめ', { trn: 12, fmt: 36, corr: 72, wet: 20, tone: { lo: -9, md: 2, hi: 5 } }),
+        makeHarmonyVariant('kaw-e', 'E: ケロケロアイドル風', '音程+10 / 声質+32 / 補正96', { trn: 10, fmt: 32, corr: 96, wet: 22, tone: { lo: -7, md: 1, hi: 4 } }),
       ],
     },
     {
       id: 'f2m-deep',
-      name: '女子 → 男子（低音イケボ）',
-      sub: 'Transpose -6 / Formant -18',
-      params: [
-        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
-        { address: 47, userValue: 1 }, { address: 48, userValue: 0 },
-        { address: 49, userValue: 58 }, { address: 50, userValue: 46 },
-        { address: 51, userValue: 127 }, { address: 52, userValue: 64 },
-        { address: 59, userValue: 0 }, { address: 66, userValue: 0 },
+      name: '低音イケボ（福山風あり）',
+      sub: '6タイプ（爽やか〜福山風〜魔王系）',
+      defaultVariant: 'f2m-b',
+      variants: [
+        makeHarmonyVariant('f2m-a', 'A: ちょい低め（爽やか系）', '音程-4 / 声質-12 / ナチュラル', { trn: -4, fmt: -12, corr: 60, wet: 8, tone: { lo: 2, md: 0, hi: 1 } }),
+        makeHarmonyVariant('f2m-b', 'B: 標準イケボ（おすすめ）', '音程-6 / 声質-18 / 太さ強調', { trn: -6, fmt: -18, corr: 64, wet: 10, tone: { lo: 4, md: -1, hi: 1 } }),
+        makeHarmonyVariant('f2m-c', 'C: 福山雅治風（艶・低音ラジオ）', '音程-3 / 声質-12 / 暖か低音+艶ハイ+薄ルーム', { trn: -3, fmt: -12, corr: 48, wet: 14, revType: 1, revTime: 16, tone: { lo: 4.5, md: -1.5, hi: 2.0 } }),
+        makeHarmonyVariant('f2m-d', 'D: 渋めダンディ', '音程-8 / 声質-24 / 低音+5.5dB', { trn: -8, fmt: -24, corr: 64, wet: 14, tone: { lo: 5.5, md: -2, hi: 0 } }),
+        makeHarmonyVariant('f2m-e', 'E: 超重低音・魔王系', '音程-12 / 声質-34 / リバーブ深め', { trn: -12, fmt: -34, corr: 70, wet: 34, revTime: 30, tone: { lo: 7, md: -2, hi: -1 } }),
+        makeHarmonyVariant('f2m-f', 'F: 無線渋ボイス（映画風）', '音程-7 / 声質-20 + Radio', { trn: -7, fmt: -20, corr: 64, wet: 8, radio: { cut: 68, drv: 11, lpf: 48 } }),
       ],
     },
     {
       id: 'ymo-vocoder',
       name: 'テクノ / YMOボコーダー風',
-      sub: '5度2ボイス和音 + Radio + Reverb',
-      params: [
-        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
-        { address: 47, userValue: 1 }, { address: 48, userValue: 1 }, // Pitch Mode
-        { address: 53, userValue: 64 }, { address: 54, userValue: 76 }, { address: 55, userValue: 118 }, // Pitch1: 原音+微デチューン
-        { address: 56, userValue: 71 }, { address: 57, userValue: 64 }, { address: 58, userValue: 96 },  // Pitch2: +7半音(5度)
-        { address: 59, userValue: 1 }, { address: 60, userValue: 0 }, // Radio Filter
-        { address: 61, userValue: 72 }, { address: 62, userValue: 12 }, { address: 63, userValue: 48 },
-        { address: 66, userValue: 1 }, { address: 67, userValue: 28 }, { address: 68, userValue: 0 }, { address: 69, userValue: 20 },
+      sub: '5タイプ（薄め〜厚め和音）',
+      defaultVariant: 'ymo-b',
+      variants: [
+        {
+          id: 'ymo-a', name: 'A: 薄めダブリング', sub: '原音+微デチューン（聞きやすい）',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+            { address: 47, userValue: 1 }, { address: 48, userValue: 1 },
+            { address: 53, userValue: 64 }, { address: 54, userValue: 74 }, { address: 55, userValue: 110 },
+            { address: 56, userValue: 64 }, { address: 57, userValue: 54 }, { address: 58, userValue: 95 },
+            { address: 59, userValue: 0 }, { address: 66, userValue: 1 }, { address: 67, userValue: 18 }, { address: 68, userValue: 0 }, { address: 69, userValue: 16 },
+            ...makeTone(false),
+          ],
+        },
+        {
+          id: 'ymo-b', name: 'B: 王道5度和音（おすすめ）', sub: '+7半音 + 軽めRadio + Reverb',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+            { address: 47, userValue: 1 }, { address: 48, userValue: 1 },
+            { address: 53, userValue: 64 }, { address: 54, userValue: 76 }, { address: 55, userValue: 118 },
+            { address: 56, userValue: 71 }, { address: 57, userValue: 64 }, { address: 58, userValue: 96 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 0 }, { address: 61, userValue: 70 }, { address: 62, userValue: 10 }, { address: 63, userValue: 49 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 26 }, { address: 68, userValue: 0 }, { address: 69, userValue: 20 },
+            ...makeTone(false),
+          ],
+        },
+        {
+          id: 'ymo-c', name: 'C: オクターブ厚めシンセ', sub: '-12半音 + +7半音',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+            { address: 47, userValue: 1 }, { address: 48, userValue: 1 },
+            { address: 53, userValue: 52 }, { address: 54, userValue: 64 }, { address: 55, userValue: 105 },
+            { address: 56, userValue: 71 }, { address: 57, userValue: 64 }, { address: 58, userValue: 100 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 0 }, { address: 61, userValue: 74 }, { address: 62, userValue: 12 }, { address: 63, userValue: 47 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 30 }, { address: 68, userValue: 0 }, { address: 69, userValue: 22 },
+            ...makeTone(false),
+          ],
+        },
+        {
+          id: 'ymo-d', name: 'D: レトロ無線ボコーダー', sub: 'Radio強め・帯域狭め',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+            { address: 47, userValue: 1 }, { address: 48, userValue: 1 },
+            { address: 53, userValue: 64 }, { address: 54, userValue: 72 }, { address: 55, userValue: 118 },
+            { address: 56, userValue: 71 }, { address: 57, userValue: 64 }, { address: 58, userValue: 92 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 0 }, { address: 61, userValue: 82 }, { address: 62, userValue: 16 }, { address: 63, userValue: 43 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 18 }, { address: 68, userValue: 0 }, { address: 69, userValue: 14 },
+            ...makeTone(false),
+          ],
+        },
+        {
+          id: 'ymo-e', name: 'E: 宇宙シンセ（深め空間）', sub: '+7 / +12 和音 + 深めリバーブ',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+            { address: 47, userValue: 1 }, { address: 48, userValue: 1 },
+            { address: 53, userValue: 71 }, { address: 54, userValue: 68 }, { address: 55, userValue: 100 },
+            { address: 56, userValue: 76 }, { address: 57, userValue: 60 }, { address: 58, userValue: 90 },
+            { address: 59, userValue: 0 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 52 }, { address: 68, userValue: 0 }, { address: 69, userValue: 36 },
+            ...makeTone(false),
+          ],
+        },
       ],
     },
     {
       id: 'kraftwerk',
       name: 'クラフトワーク風 Robot',
-      sub: '低音2ボイス + 高速Tremolo機械感',
-      params: [
-        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
-        { address: 47, userValue: 1 }, { address: 48, userValue: 1 }, // Pitch Mode
-        { address: 53, userValue: 59 }, { address: 54, userValue: 64 }, { address: 55, userValue: 120 }, // Pitch1: -5半音
-        { address: 56, userValue: 52 }, { address: 57, userValue: 64 }, { address: 58, userValue: 92 },  // Pitch2: -1オクターブ
-        { address: 59, userValue: 1 }, { address: 60, userValue: 1 }, // Tremolo (リングモジュレータ風)
-        { address: 64, userValue: 122 }, { address: 65, userValue: 95 },
-        { address: 66, userValue: 1 }, { address: 67, userValue: 16 }, { address: 68, userValue: 1 }, { address: 69, userValue: 12 },
+      sub: '5タイプ（軽め〜機械強め）',
+      defaultVariant: 'rob-b',
+      variants: [
+        {
+          id: 'rob-a', name: 'A: 軽めアンドロイド', sub: '聞き取りやすい浅めTremolo',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+            { address: 47, userValue: 1 }, { address: 48, userValue: 1 },
+            { address: 53, userValue: 62 }, { address: 54, userValue: 64 }, { address: 55, userValue: 112 },
+            { address: 56, userValue: 64 }, { address: 57, userValue: 64 }, { address: 58, userValue: 70 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 1 }, { address: 64, userValue: 108 }, { address: 65, userValue: 55 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 14 }, { address: 68, userValue: 1 }, { address: 69, userValue: 10 },
+            ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rob-b', name: 'B: 王道Robot（おすすめ）', sub: '低音2ボイス + 高速Tremolo',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+            { address: 47, userValue: 1 }, { address: 48, userValue: 1 },
+            { address: 53, userValue: 59 }, { address: 54, userValue: 64 }, { address: 55, userValue: 120 },
+            { address: 56, userValue: 52 }, { address: 57, userValue: 64 }, { address: 58, userValue: 92 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 1 }, { address: 64, userValue: 122 }, { address: 65, userValue: 95 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 16 }, { address: 68, userValue: 1 }, { address: 69, userValue: 12 },
+            ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rob-c', name: 'C: 超高速リングモジュ風', sub: 'Tremolo 127 / Depth 120',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+            { address: 47, userValue: 1 }, { address: 48, userValue: 1 },
+            { address: 53, userValue: 64 }, { address: 54, userValue: 64 }, { address: 55, userValue: 120 },
+            { address: 56, userValue: 57 }, { address: 57, userValue: 64 }, { address: 58, userValue: 95 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 1 }, { address: 64, userValue: 127 }, { address: 65, userValue: 120 },
+            { address: 66, userValue: 0 }, ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rob-d', name: 'D: 巨大メカ重低音', sub: '-7 / -12半音 + 深めルーム',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+            { address: 47, userValue: 1 }, { address: 48, userValue: 1 },
+            { address: 53, userValue: 57 }, { address: 54, userValue: 64 }, { address: 55, userValue: 120 },
+            { address: 56, userValue: 52 }, { address: 57, userValue: 64 }, { address: 58, userValue: 110 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 1 }, { address: 64, userValue: 118 }, { address: 65, userValue: 85 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 26 }, { address: 68, userValue: 1 }, { address: 69, userValue: 20 },
+            ...makeTone(true, 4, 0, -2),
+          ],
+        },
+        {
+          id: 'rob-e', name: 'E: 高音ドロイド', sub: '+5 / +12半音 + 高速Tremolo',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
+            { address: 47, userValue: 1 }, { address: 48, userValue: 1 },
+            { address: 53, userValue: 69 }, { address: 54, userValue: 64 }, { address: 55, userValue: 115 },
+            { address: 56, userValue: 76 }, { address: 57, userValue: 64 }, { address: 58, userValue: 85 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 1 }, { address: 64, userValue: 124 }, { address: 65, userValue: 90 },
+            { address: 66, userValue: 0 }, ...makeTone(false),
+          ],
+        },
       ],
     },
     {
       id: 'radio',
       name: '無線 / ラジオボイス',
-      sub: 'Radio Cutoff + Drive + LPF',
-      params: [
-        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
-        { address: 47, userValue: 0 },
-        { address: 59, userValue: 1 }, { address: 60, userValue: 0 },
-        { address: 61, userValue: 78 }, { address: 62, userValue: 16 }, { address: 63, userValue: 44 },
-        { address: 66, userValue: 0 },
+      sub: '5タイプ（電話〜メガホン）',
+      defaultVariant: 'rad-b',
+      variants: [
+        {
+          id: 'rad-a', name: 'A: クリア電話（聞きやすい）', sub: 'Cutoff 68 / Drive 6 / LPF 50',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, { address: 47, userValue: 0 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 0 },
+            { address: 61, userValue: 68 }, { address: 62, userValue: 6 }, { address: 63, userValue: 50 },
+            { address: 66, userValue: 0 }, ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rad-b', name: 'B: 王道トランシーバー', sub: 'Cutoff 78 / Drive 14 / LPF 44',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, { address: 47, userValue: 0 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 0 },
+            { address: 61, userValue: 78 }, { address: 62, userValue: 14 }, { address: 63, userValue: 44 },
+            { address: 66, userValue: 0 }, ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rad-c', name: 'C: 航空無線（細め・高域寄り）', sub: 'Cutoff 90 / Drive 12 / LPF 46',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, { address: 47, userValue: 0 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 0 },
+            { address: 61, userValue: 90 }, { address: 62, userValue: 12 }, { address: 63, userValue: 46 },
+            { address: 66, userValue: 0 }, ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rad-d', name: 'D: 昔のAMラジオ', sub: 'Cutoff 74 / Drive 10 / LPF 38',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, { address: 47, userValue: 0 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 0 },
+            { address: 61, userValue: 74 }, { address: 62, userValue: 10 }, { address: 63, userValue: 38 },
+            { address: 66, userValue: 0 }, ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rad-e', name: 'E: 拡声器 / メガホン歪み', sub: 'Cutoff 84 / Drive 22 / LPF 45',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, { address: 47, userValue: 0 },
+            { address: 59, userValue: 1 }, { address: 60, userValue: 0 },
+            { address: 61, userValue: 84 }, { address: 62, userValue: 22 }, { address: 63, userValue: 45 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 18 }, { address: 68, userValue: 1 }, { address: 69, userValue: 14 },
+            ...makeTone(false),
+          ],
+        },
       ],
     },
     {
       id: 'hall-reverb',
       name: 'カラオケ / ホールリバーブ',
-      sub: 'Voice Reverb Hall + Wet 64',
-      params: [
-        { address: 44, userValue: 1 }, { address: 277, userValue: 1 },
-        { address: 47, userValue: 0 }, { address: 59, userValue: 0 },
-        { address: 66, userValue: 1 }, { address: 67, userValue: 64 },
-        { address: 68, userValue: 0 }, { address: 69, userValue: 34 }, { address: 70, userValue: 20 },
+      sub: '5タイプ（部屋鳴り〜大聖堂）',
+      defaultVariant: 'rev-c',
+      variants: [
+        {
+          id: 'rev-a', name: 'A: うっすら部屋鳴り', sub: 'Room / Wet 22 / Time 14',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, { address: 47, userValue: 0 }, { address: 59, userValue: 0 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 22 }, { address: 68, userValue: 1 }, { address: 69, userValue: 14 }, { address: 70, userValue: 10 },
+            ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rev-b', name: 'B: ライブハウス', sub: 'Stage / Wet 42 / Time 24',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, { address: 47, userValue: 0 }, { address: 59, userValue: 0 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 42 }, { address: 68, userValue: 2 }, { address: 69, userValue: 24 }, { address: 70, userValue: 16 },
+            ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rev-c', name: 'C: 王道カラオケホール', sub: 'Hall / Wet 58 / Time 32',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, { address: 47, userValue: 0 }, { address: 59, userValue: 0 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 58 }, { address: 68, userValue: 0 }, { address: 69, userValue: 32 }, { address: 70, userValue: 20 },
+            ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rev-d', name: 'D: 大聖堂（超深め）', sub: 'Hall / Wet 84 / Time 48',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, { address: 47, userValue: 0 }, { address: 59, userValue: 0 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 84 }, { address: 68, userValue: 0 }, { address: 69, userValue: 48 }, { address: 70, userValue: 28 },
+            ...makeTone(false),
+          ],
+        },
+        {
+          id: 'rev-e', name: 'E: お風呂場（ショート残響強）', sub: 'Plate / Wet 72 / Time 20',
+          params: [
+            { address: 44, userValue: 1 }, { address: 277, userValue: 1 }, { address: 47, userValue: 0 }, { address: 59, userValue: 0 },
+            { address: 66, userValue: 1 }, { address: 67, userValue: 72 }, { address: 68, userValue: 3 }, { address: 69, userValue: 20 }, { address: 70, userValue: 8 },
+            ...makeTone(false),
+          ],
+        },
       ],
     },
   ];
 
   const vfxGrid = document.getElementById('vfx-preset-grid');
+  const vfxVariantsBox = document.getElementById('vfx-variants-box');
+  const vfxVariantsTitle = document.getElementById('vfx-variants-title');
+  const vfxVariantGrid = document.getElementById('vfx-variant-grid');
+  const vfxLiveReadout = document.getElementById('vfx-live-readout');
+
+  function updateVfxLiveReadout() {
+    if (!vfxLiveReadout) return;
+    const trn = (Number(values[49] ?? 64) - 64);
+    const fmt = (Number(values[50] ?? 64) - 64);
+    const corr = Number(values[52] ?? 64);
+    const wet = values[66] ? Number(values[67] ?? 0) : 0;
+    const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
+    vfxLiveReadout.textContent = `Trn: ${sign(trn)} / Fmt: ${sign(fmt)} / Corr: ${corr} / Wet: ${wet}`;
+  }
+  [49, 50, 52, 66, 67].forEach((a) => bindAddress(a, updateVfxLiveReadout));
+
+  async function applyVfxBatch(params, toastMsg) {
+    const res = await window.zg01.setParamsBatch(params);
+    if (res && res.updates) {
+      Object.entries(res.updates).forEach(([a, v]) => notifyBindings(Number(a), v));
+    }
+    updateVfxLiveReadout();
+    if (toastMsg) showToast(toastMsg);
+  }
+
+  function renderVfxVariants(preset, activeVariantId) {
+    if (!preset.variants || preset.variants.length === 0) {
+      vfxVariantsBox.classList.add('hidden');
+      return;
+    }
+    vfxVariantsBox.classList.remove('hidden');
+    vfxVariantsTitle.textContent = `${preset.name} — バリエーション選択（クリックで即切替）`;
+    vfxVariantGrid.innerHTML = '';
+    preset.variants.forEach((v) => {
+      const vb = document.createElement('button');
+      vb.className = `vfx-variant-btn${v.id === activeVariantId ? ' active' : ''}`;
+      vb.innerHTML = `<span class="vfx-var-name">${v.name}</span><span class="vfx-var-sub">${v.sub}</span>`;
+      vb.addEventListener('click', async () => {
+        await applyVfxBatch(v.params, `Voice FX: 「${preset.name} / ${v.name}」を適用`);
+        vfxVariantGrid.querySelectorAll('.vfx-variant-btn').forEach((b) => b.classList.remove('active'));
+        vb.classList.add('active');
+      });
+      vfxVariantGrid.appendChild(vb);
+    });
+  }
+
   voiceFxPresets.forEach((vp) => {
     const btn = document.createElement('button');
     btn.className = 'vfx-preset-btn';
     btn.innerHTML = `<span class="vfx-preset-name">${vp.name}</span><span class="vfx-preset-sub">${vp.sub}</span>`;
     btn.addEventListener('click', async () => {
-      const res = await window.zg01.setParamsBatch(vp.params);
-      if (res && res.updates) {
-        Object.entries(res.updates).forEach(([a, v]) => notifyBindings(Number(a), v));
-      }
       vfxGrid.querySelectorAll('.vfx-preset-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
-      showToast(`Voice FX: 「${vp.name}」を適用しました`);
+      if (vp.variants && vp.variants.length > 0) {
+        const defVar = vp.variants.find((x) => x.id === vp.defaultVariant) || vp.variants[0];
+        renderVfxVariants(vp, defVar.id);
+        await applyVfxBatch(defVar.params, `Voice FX: 「${vp.name} (${defVar.name})」を適用`);
+      } else {
+        renderVfxVariants(vp, null);
+        await applyVfxBatch(vp.params, `Voice FX: 「${vp.name}」を適用`);
+      }
     });
     vfxGrid.appendChild(btn);
   });
+
+  // 要素別クイック微調整パッド（音程 / 声質 / 補正 / Voice Tone EQ / リバーブ）
+  const vfxTweakRows = document.getElementById('vfx-tweak-rows');
+  if (vfxTweakRows) {
+    const addTweakRow = (label, chips) => {
+      const row = document.createElement('div');
+      row.className = 'vfx-tweak-row';
+      const lbl = document.createElement('span');
+      lbl.className = 'vfx-tweak-label';
+      lbl.textContent = label;
+      const wrap = document.createElement('div');
+      wrap.className = 'vfx-tweak-chips';
+      chips.forEach((ch) => {
+        const b = document.createElement('button');
+        b.className = 'btn-mini vfx-chip-btn';
+        b.textContent = ch.label;
+        b.addEventListener('click', ch.onClick);
+        wrap.appendChild(b);
+      });
+      row.append(lbl, wrap);
+      vfxTweakRows.appendChild(row);
+    };
+
+    const stepParam = (addr, delta, min, max, label) => async () => {
+      const cur = Number(values[addr] ?? 64);
+      const next = Math.max(min, Math.min(max, cur + delta));
+      await writeParam(addr, next);
+      showToast(`${label}: ${next - 64 > 0 ? '+' : ''}${next - 64} (raw ${next})`);
+    };
+
+    addTweakRow('音程 (Transpose)', [
+      { label: '-4', onClick: stepParam(49, -4, 28, 100, 'Transpose') },
+      { label: '-2', onClick: stepParam(49, -2, 28, 100, 'Transpose') },
+      { label: '-1', onClick: stepParam(49, -1, 28, 100, 'Transpose') },
+      { label: '±0', onClick: () => writeParam(49, 64) },
+      { label: '+1', onClick: stepParam(49, 1, 28, 100, 'Transpose') },
+      { label: '+2', onClick: stepParam(49, 2, 28, 100, 'Transpose') },
+      { label: '+4', onClick: stepParam(49, 4, 28, 100, 'Transpose') },
+    ]);
+
+    addTweakRow('声質 (Formant)', [
+      { label: '-10', onClick: stepParam(50, -10, 2, 126, 'Formant') },
+      { label: '-5', onClick: stepParam(50, -5, 2, 126, 'Formant') },
+      { label: '-2', onClick: stepParam(50, -2, 2, 126, 'Formant') },
+      { label: '±0', onClick: () => writeParam(50, 64) },
+      { label: '+2', onClick: stepParam(50, 2, 2, 126, 'Formant') },
+      { label: '+5', onClick: stepParam(50, 5, 2, 126, 'Formant') },
+      { label: '+10', onClick: stepParam(50, 10, 2, 126, 'Formant') },
+    ]);
+
+    addTweakRow('補正 / ケロケロ', [
+      { label: '0 自然', onClick: () => writeParam(52, 0) },
+      { label: '40 弱', onClick: () => writeParam(52, 40) },
+      { label: '64 標準', onClick: () => writeParam(52, 64) },
+      { label: '85 強', onClick: () => writeParam(52, 85) },
+      { label: '100 最大', onClick: () => writeParam(52, 100) },
+    ]);
+
+    addTweakRow('声の抜け EQ', [
+      { label: 'OFF', onClick: () => applyVfxBatch(makeTone(false), 'Voice Tone EQ: OFF') },
+      { label: 'こもり除去', onClick: () => applyVfxBatch(makeTone(true, -5, 0, 2.5), 'Voice Tone: こもり除去') },
+      { label: '女性声キラキラ', onClick: () => applyVfxBatch(makeTone(true, -8, 1.5, 4.5), 'Voice Tone: 女性声キラキラ') },
+      { label: '男性声太め', onClick: () => applyVfxBatch(makeTone(true, 4.5, -1, 1), 'Voice Tone: 男性声太め') },
+      { label: '通話クリア', onClick: () => applyVfxBatch(makeTone(true, -6, 3, 2), 'Voice Tone: 通話クリア') },
+    ]);
+
+    addTweakRow('リバーブ量', [
+      { label: 'OFF', onClick: () => applyVfxBatch([{ address: 66, userValue: 0 }], 'Reverb: OFF') },
+      { label: '12 うっすら', onClick: () => applyVfxBatch([{ address: 66, userValue: 1 }, { address: 67, userValue: 12 }], 'Reverb Wet: 12') },
+      { label: '24 自然', onClick: () => applyVfxBatch([{ address: 66, userValue: 1 }, { address: 67, userValue: 24 }], 'Reverb Wet: 24') },
+      { label: '42 広め', onClick: () => applyVfxBatch([{ address: 66, userValue: 1 }, { address: 67, userValue: 42 }], 'Reverb Wet: 42') },
+      { label: '68 深い', onClick: () => applyVfxBatch([{ address: 66, userValue: 1 }, { address: 67, userValue: 68 }], 'Reverb Wet: 68') },
+    ]);
+  }
 
   buildParamCard(
     'card-voice-trans', 'VOICE TRANSFORMER', 'PITCH / HARMONY', 47,
@@ -1025,6 +1586,7 @@
     [
       { label: 'Harmony Transpose (音程)', addr: 49 },
       { label: 'Harmony Formant (声質)', addr: 50 },
+      { label: 'Harmony Correct (補正/ケロケロ)', addr: 52 },
       { label: 'Harmony Level', addr: 51 },
       { label: 'Pitch 1', addr: 53 },
       { label: 'Pitch 1 Fine', addr: 54 },
@@ -1160,7 +1722,91 @@
         fList.appendChild(row);
       }
     }
+    renderSlotMappingSelects(user || []);
   }
+
+  // ---- ZG01 本体 [1 / 2 / 3] ボタン アプリ連動マッピング ----
+  let cachedUserPresets = [];
+  function renderSlotMappingSelects(userPresets) {
+    cachedUserPresets = userPresets;
+    const selects = document.querySelectorAll('.slot-map-select[data-slot-map]');
+    selects.forEach((sel) => {
+      const slotIdx = Number(sel.dataset.slotMap);
+      const cur = slotMappings.slots?.[slotIdx] || { type: 'none', id: '' };
+      const curKey = cur.type === 'none' ? 'none' : `${cur.type}:${cur.id}`;
+      sel.innerHTML = '';
+
+      const addOpt = (val, text) => {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = text;
+        sel.appendChild(opt);
+      };
+      addOpt('none', '本体保存のみ（Game FX 切替）');
+      addOpt('scene:steam', 'シーン: Steam / PCゲーム配信');
+      addOpt('scene:console', 'シーン: PS5 / Switch (HDMI) 配信');
+      addOpt('scene:daily', 'シーン: 普段使い・音楽 / 動画鑑賞');
+      for (const p of userPresets) {
+        addOpt(`user:${p.id}`, `プリセット: ${p.name}`);
+      }
+      sel.value = Array.from(sel.options).some((o) => o.value === curKey) ? curKey : 'none';
+    });
+  }
+
+  async function triggerMappedSlotAction(slotIdx, fromHardware) {
+    const now = Date.now();
+    if (fromHardware && slotIdx === lastAppliedMappedSlot && now - lastMappedTriggerTs < 500) return;
+    const entry = slotMappings.slots?.[slotIdx];
+    if (!entry || entry.type === 'none') return;
+    lastAppliedMappedSlot = slotIdx;
+    lastMappedTriggerTs = now;
+
+    if (entry.type === 'scene') {
+      if (entry.id === 'steam') document.getElementById('btn-scene-steam')?.click();
+      else if (entry.id === 'console') document.getElementById('btn-scene-console')?.click();
+      else if (entry.id === 'daily') document.getElementById('btn-scene-daily')?.click();
+      return;
+    }
+    if (entry.type === 'user' && entry.id) {
+      const r = await window.zg01.loadPreset(entry.id);
+      if (r.ok) {
+        Object.entries(r.updates || {}).forEach(([a, v]) => notifyBindings(Number(a), v));
+        showToast(`SLOT ${slotIdx + 1} 連動: プリセット「${r.name}」を適用しました`);
+      }
+    }
+  }
+
+  const chkSlotAppLink = document.getElementById('chk-slot-app-link');
+  window.zg01.getSlotMappings().then((m) => {
+    slotMappings = m;
+    if (chkSlotAppLink) chkSlotAppLink.checked = Boolean(slotMappings.enabled);
+    renderSlotMappingSelects(cachedUserPresets);
+  });
+
+  if (chkSlotAppLink) {
+    chkSlotAppLink.addEventListener('change', async () => {
+      slotMappings.enabled = chkSlotAppLink.checked;
+      await window.zg01.setSlotMappings(slotMappings);
+      showToast(slotMappings.enabled ? '物理 1/2/3 ボタンのアプリ連動を ON にしました' : '物理 1/2/3 ボタンのアプリ連動を OFF にしました');
+    });
+  }
+
+  document.querySelectorAll('.slot-map-select[data-slot-map]').forEach((sel) => {
+    sel.addEventListener('change', async () => {
+      const slotIdx = Number(sel.dataset.slotMap);
+      const val = sel.value;
+      if (val === 'none') {
+        slotMappings.slots[slotIdx] = { type: 'none', id: '', label: '' };
+      } else {
+        const sep = val.indexOf(':');
+        const type = val.slice(0, sep);
+        const id = val.slice(sep + 1);
+        slotMappings.slots[slotIdx] = { type, id, label: sel.options[sel.selectedIndex]?.textContent || '' };
+      }
+      await window.zg01.setSlotMappings(slotMappings);
+      showToast(`SLOT ${slotIdx + 1} の連動設定を保存しました`);
+    });
+  });
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1286,6 +1932,7 @@
 
   window.zg01.onMeters((m) => {
     lastHwMeterTs = Date.now();
+    if (hwDockView) hwDockView.updateMeters(m);
     // Stream Mix vertical stereo strips
     // MIC ストリップ (0/1) は Stream Send フェーダーが 0 のときでも入力が確認できるよう micIn / micOut もフォールバック表示
     for (let i = 0; i < 8; i++) {
