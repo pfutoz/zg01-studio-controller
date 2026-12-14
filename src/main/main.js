@@ -5,11 +5,13 @@
 
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 const { execFile } = require('child_process');
-const { app, BrowserWindow, ipcMain, dialog, desktopCapturer, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, desktopCapturer, session, shell } = require('electron');
 const { YsusbTransport } = require('./ysusb-transport');
 const protocol = require('./zg01-protocol');
 const { parseZgPresetFile } = require('./zgpreset-parser');
+const { GpuVcBridge } = require('./gpu-vc-bridge');
 
 // 全375パラメータのアドレス・型・範囲マップを読み込み、アドレス引き辞書を作成
 const controlMap = require('../shared/control-map-zg01.json');
@@ -32,8 +34,16 @@ for (const c of controlMap) {
 let mainWindow = null;
 let hardwareWindow = null;
 let hwAlwaysOnTop = false;
+let gpuVcBridge = null;
 const transport = new YsusbTransport();
 let lastStatus = { connected: false, error: null, deviceInfo: null };
+
+function getGpuVcBridge() {
+  if (!gpuVcBridge) {
+    gpuVcBridge = new GpuVcBridge(app.getPath('userData'));
+  }
+  return gpuVcBridge;
+}
 
 /** 開いている全ウィンドウ（メイン＋独立ZG01ビジュアル）へ安全に IPC 送信する */
 function broadcastToWindows(channel, payload) {
@@ -385,6 +395,35 @@ ipcMain.handle('zg01:open-hw-window', () => {
   createHardwareWindow();
   return { ok: true, open: true, alwaysOnTop: hwAlwaysOnTop };
 });
+
+// ---- GPU AI ボイチェン（RTX 5070 / VCClient 連携）IPC ----
+ipcMain.handle('zg01:gpu-vc-env', () => getGpuVcBridge().detectEnvironment());
+ipcMain.handle('zg01:gpu-vc-get-config', () => getGpuVcBridge().getConfig());
+ipcMain.handle('zg01:gpu-vc-save-config', (_, patch) => ({ ok: true, config: getGpuVcBridge().saveConfig(patch) }));
+ipcMain.handle('zg01:gpu-vc-info', () => getGpuVcBridge().getInfo());
+ipcMain.handle('zg01:gpu-vc-update', (_, { key, val }) => getGpuVcBridge().updateSetting(key, val));
+ipcMain.handle('zg01:gpu-vc-launch', (_, customPath) => getGpuVcBridge().launchServer(customPath));
+ipcMain.handle('zg01:gpu-vc-stop', () => getGpuVcBridge().stopServer());
+ipcMain.handle('zg01:gpu-vc-pick-exe', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'VCClient (w-okada Voice Changer) の起動ファイルを選択',
+    filters: [
+      { name: 'Executable / Batch', extensions: ['exe', 'bat', 'cmd'] },
+      { name: 'All Files', extensions: ['*'] },
+    ],
+    properties: ['openFile'],
+  });
+  if (res.canceled || res.filePaths.length === 0) return { ok: false, canceled: true };
+  const cfg = getGpuVcBridge().saveConfig({ executablePath: res.filePaths[0] });
+  return { ok: true, path: res.filePaths[0], config: cfg };
+});
+ipcMain.handle('zg01:open-external', (_, url) => {
+  if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+    shell.openExternal(url);
+    return { ok: true };
+  }
+  return { ok: false };
+});
 ipcMain.handle('zg01:close-hw-window', () => {
   if (hardwareWindow && !hardwareWindow.isDestroyed()) {
     hardwareWindow.close();
@@ -521,7 +560,108 @@ ipcMain.handle('zg01:import-zgpreset-dialog', async () => {
   }
 });
 
+// ---- DeckForge / 外部コントローラー連携用 ローカル HTTP ブリッジ (127.0.0.1:28197) ----
+let controlBridgeServer = null;
+const BRIDGE_PORT = 28197;
+const BRIDGE_STATUS_ADDRESSES = [1, 59, 157, 232, 233, 234, 235, 236, 238, 258, 272, 273, 274, 372];
+
+function startControlBridgeServer() {
+  if (controlBridgeServer) return;
+  controlBridgeServer = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    const sendJson = (code, obj) => {
+      res.statusCode = code;
+      res.end(JSON.stringify(obj));
+    };
+
+    if (req.method === 'GET' && req.url === '/api/status') {
+      const vals = {};
+      for (const addr of BRIDGE_STATUS_ADDRESSES) {
+        if (stateValues[addr] !== undefined) vals[String(addr)] = stateValues[addr];
+      }
+      return sendJson(200, {
+        ok: true,
+        connected: Boolean(lastStatus.connected),
+        deviceName: lastStatus.deviceInfo?.productName || 'Yamaha ZG01',
+        values: vals,
+      });
+    }
+
+    if (req.method === 'POST') {
+      let body = '';
+      req.on('data', (chunk) => { body += chunk; });
+      req.on('end', () => {
+        let data = {};
+        try { data = body ? JSON.parse(body) : {}; } catch (_) {}
+
+        if (req.url === '/api/set-param') {
+          const address = Number(data.address);
+          const ctrl = controlByAddress.get(address);
+          if (!ctrl || !ctrl.writable) return sendJson(400, { ok: false, error: 'Invalid address' });
+          let targetVal = data.userValue !== undefined ? Number(data.userValue) : Number(stateValues[address] || 0);
+          if (data.delta !== undefined) {
+            targetVal = Number(stateValues[address] || 0) + Number(data.delta);
+          }
+          const clamped = Math.max(ctrl.min, Math.min(ctrl.max, Math.round(targetVal)));
+          const devVal = protocol.userToDev(ctrl.conv, clamped);
+          stateValues[address] = clamped;
+          const ok = transport.writeParam(address, devVal);
+          broadcastToWindows('zg01:param-changed', { updates: { [address]: clamped }, source: 'app' });
+          return sendJson(200, { ok, address, userValue: clamped });
+        }
+
+        if (req.url === '/api/toggle-param') {
+          const address = Number(data.address);
+          const ctrl = controlByAddress.get(address);
+          if (!ctrl || !ctrl.writable) return sendJson(400, { ok: false, error: 'Invalid address' });
+          const nextVal = Number(stateValues[address] || 0) ? 0 : 1;
+          const devVal = protocol.userToDev(ctrl.conv, nextVal);
+          stateValues[address] = nextVal;
+          const ok = transport.writeParam(address, devVal);
+          broadcastToWindows('zg01:param-changed', { updates: { [address]: nextVal }, source: 'app' });
+          return sendJson(200, { ok, address, userValue: nextVal });
+        }
+
+        if (req.url === '/api/select-slot') {
+          const idx = Math.max(0, Math.min(2, Number(data.slotIndex) || 0));
+          const items = [
+            { address: 372, userValue: idx },
+            { address: 112, userValue: idx === 0 ? 1 : 0 },
+            { address: 113, userValue: idx === 1 ? 1 : 0 },
+            { address: 114, userValue: idx === 2 ? 1 : 0 },
+          ];
+          const updates = {};
+          for (const it of items) {
+            stateValues[it.address] = it.userValue;
+            updates[it.address] = it.userValue;
+            transport.writeParam(it.address, it.userValue);
+          }
+          broadcastToWindows('zg01:param-changed', { updates, source: 'app' });
+          return sendJson(200, { ok: true, slotIndex: idx });
+        }
+
+        if (req.url === '/api/focus') {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.show();
+            mainWindow.focus();
+          }
+          return sendJson(200, { ok: true });
+        }
+
+        return sendJson(404, { ok: false, error: 'Not found' });
+      });
+      return;
+    }
+
+    sendJson(404, { ok: false, error: 'Not found' });
+  });
+  controlBridgeServer.on('error', () => { /* ポート競合時は静かに無視 */ });
+  controlBridgeServer.listen(BRIDGE_PORT, '127.0.0.1');
+}
+
 app.whenReady().then(() => {
+  startControlBridgeServer();
   // Windows システム再生音（WASAPI ループバック）をダイアログ無しで Web Audio API へ渡す設定
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
@@ -547,9 +687,11 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   transport.disconnect();
+  if (gpuVcBridge) gpuVcBridge.stopServer();
 });
 
 app.on('window-all-closed', () => {
   transport.disconnect();
+  if (gpuVcBridge) gpuVcBridge.stopServer();
   if (process.platform !== 'darwin') app.quit();
 });

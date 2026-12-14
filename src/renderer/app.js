@@ -1580,6 +1580,248 @@
     ]);
   }
 
+  // =========================================================================
+  // GPU AI ボイチェンモード（RTX / w-okada VCClient / Beatrice / RVC 連携）
+  // =========================================================================
+  const gpuVcPanel = document.getElementById('gpu-vc-panel');
+  const zgDspVfxContainer = document.getElementById('zg-dsp-vfx-container');
+  const chkGpuAutoBypass = document.getElementById('chk-gpu-autobypass');
+  const gpuUrlInput = document.getElementById('gpu-vc-url');
+  const gpuExeLabel = document.getElementById('gpu-vc-exe-label');
+  const gpuSlotsEl = document.getElementById('gpu-vc-slots');
+  const btnGpuPassThrough = document.getElementById('btn-gpu-vc-passthrough');
+  const gpuSliderTran = document.getElementById('gpu-slider-tran');
+  const gpuValTran = document.getElementById('gpu-val-tran');
+  const gpuSliderFmt = document.getElementById('gpu-slider-fmt');
+  const gpuValFmt = document.getElementById('gpu-val-fmt');
+  const gpuSelChunk = document.getElementById('gpu-sel-chunk');
+  const gpuSliderOutGain = document.getElementById('gpu-slider-outgain');
+  const gpuValOutGain = document.getElementById('gpu-val-outgain');
+
+  let gpuVcPassThrough = false;
+  let gpuVcActiveSlot = 0;
+
+  async function refreshGpuEnv() {
+    if (!window.zg01?.gpuVc) return;
+    const env = await window.zg01.gpuVc.detectEnv();
+    const dotHw = document.getElementById('gpu-dot-hw');
+    const nameEl = document.getElementById('gpu-env-name');
+    if (env.gpu?.found) {
+      dotHw.classList.add('online');
+      nameEl.textContent = `${env.gpu.name}${env.gpu.vram ? ` (${env.gpu.vram})` : ''}`;
+    } else {
+      dotHw.classList.remove('online');
+      nameEl.textContent = env.gpu?.name || 'NVIDIA GPU 未検出';
+    }
+
+    const dotCable = document.getElementById('gpu-dot-cable');
+    const cableEl = document.getElementById('gpu-env-cable');
+    if (env.virtualAudio?.found) {
+      dotCable.classList.add('online');
+      cableEl.textContent = env.virtualAudio.devices[0];
+    } else {
+      dotCable.classList.remove('online');
+      cableEl.textContent = '未検出（VB-Cable 推奨）';
+    }
+  }
+
+  function renderGpuSlots(slots, activeIdx) {
+    gpuSlotsEl.innerHTML = '';
+    if (!slots || slots.length === 0) {
+      gpuSlotsEl.innerHTML = '<div class="gpu-slots-empty">AI モデルスロットが見つかりません。VCClient 側で Beatrice / RVC モデルを読み込んでから「サーバー接続 / 更新」を押してください。</div>';
+      return;
+    }
+    slots.forEach((s) => {
+      const idx = Number(s.slotIndex ?? 0);
+      const btn = document.createElement('button');
+      btn.className = `gpu-slot-card${idx === activeIdx ? ' active' : ''}`;
+      const modelTitle = s.name || s.modelFile || `Slot ${idx}`;
+      const engineType = s.voiceChangerType || 'AI';
+      btn.innerHTML = `<span class="gpu-slot-idx">#${idx}</span><span class="gpu-slot-name">${escapeHtml(modelTitle)}</span><span class="gpu-slot-type">${escapeHtml(engineType)}</span>`;
+      btn.addEventListener('click', async () => {
+        const r = await window.zg01.gpuVc.updateSetting('modelSlotIndex', idx);
+        if (r.ok) {
+          gpuVcActiveSlot = idx;
+          gpuSlotsEl.querySelectorAll('.gpu-slot-card').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          showToast(`GPU AI 声モデル: [${idx}] ${modelTitle} に切替`);
+        } else {
+          showToast(`切替エラー: ${r.error}`);
+        }
+      });
+      gpuSlotsEl.appendChild(btn);
+    });
+  }
+
+  function updatePassThroughBtn() {
+    if (!btnGpuPassThrough) return;
+    btnGpuPassThrough.classList.toggle('btn-primary', !gpuVcPassThrough);
+    btnGpuPassThrough.classList.toggle('btn-danger-toggle', gpuVcPassThrough);
+    btnGpuPassThrough.classList.toggle('active', gpuVcPassThrough);
+    btnGpuPassThrough.textContent = gpuVcPassThrough
+      ? 'AI 変換: バイパス中（素の声）— クリックで再開'
+      : 'AI 変換: ON（クリックで素声バイパス）';
+  }
+
+  async function refreshGpuServerInfo(silent = false) {
+    if (!window.zg01?.gpuVc) return;
+    const url = gpuUrlInput.value.trim() || 'http://127.0.0.1:18888';
+    await window.zg01.gpuVc.saveConfig({ serverUrl: url });
+    const res = await window.zg01.gpuVc.getInfo();
+    const dotSrv = document.getElementById('gpu-dot-srv');
+    const srvEl = document.getElementById('gpu-env-srv');
+
+    if (res.ok && res.online) {
+      dotSrv.classList.add('online');
+      const info = res.info || {};
+      srvEl.textContent = `ONLINE (${info.voiceChangerType || 'VCClient'})`;
+      gpuVcActiveSlot = Number(info.modelSlotIndex ?? 0);
+      gpuVcPassThrough = Boolean(info.passThrough);
+      updatePassThroughBtn();
+      renderGpuSlots(res.slots, gpuVcActiveSlot);
+
+      if (info.tran !== undefined) {
+        gpuSliderTran.value = Number(info.tran);
+        gpuValTran.textContent = `${Number(info.tran) > 0 ? '+' : ''}${info.tran} st`;
+      }
+      if (info.formantShift !== undefined) {
+        const f = Number(info.formantShift);
+        gpuSliderFmt.value = Math.round(f * 10);
+        gpuValFmt.textContent = f.toFixed(1);
+      }
+      if (info.serverReadChunkSize !== undefined) {
+        gpuSelChunk.value = String(info.serverReadChunkSize);
+      }
+      if (info.outputAudioGain !== undefined) {
+        const g = Number(info.outputAudioGain);
+        gpuSliderOutGain.value = Math.round(g * 100);
+        gpuValOutGain.textContent = `${g.toFixed(2)}x`;
+      }
+      if (!silent) showToast(`GPU AI サーバーに接続しました（モデル ${res.slots.length} 件）`);
+    } else {
+      dotSrv.classList.remove('online');
+      srvEl.textContent = 'OFFLINE（未起動）';
+      if (!silent) showToast(`GPU AI サーバー未接続: ${res.error || '起動を確認してください'}`);
+    }
+  }
+
+  async function setVfxEngineMode(mode) {
+    const isGpu = mode === 'gpu';
+    document.querySelectorAll('#vfx-engine-switch .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.vfxEngine === mode);
+    });
+    gpuVcPanel.classList.toggle('hidden', !isGpu);
+    zgDspVfxContainer.classList.toggle('hidden', isGpu);
+
+    if (isGpu) {
+      if (chkGpuAutoBypass && chkGpuAutoBypass.checked) {
+        // ZG01 内蔵 Voice FX を自動バイパス（Gate/Comp/EQ/Limiter は維持）
+        await applyVfxBatch([
+          { address: 44, userValue: 0 },
+          { address: 45, userValue: 0 },
+          { address: 47, userValue: 0 },
+          { address: 59, userValue: 0 },
+          { address: 66, userValue: 0 },
+          { address: 76, userValue: 0 },
+        ], 'GPU AI モード: ZG01 内蔵 Voice FX をバイパスしました');
+      }
+      refreshGpuEnv();
+      refreshGpuServerInfo(true);
+    }
+  }
+
+  document.querySelectorAll('#vfx-engine-switch .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setVfxEngineMode(btn.dataset.vfxEngine));
+  });
+
+  if (window.zg01?.gpuVc) {
+    window.zg01.gpuVc.getConfig().then((cfg) => {
+      if (cfg.serverUrl) gpuUrlInput.value = cfg.serverUrl;
+      if (chkGpuAutoBypass && cfg.autoBypassZgDsp !== undefined) {
+        chkGpuAutoBypass.checked = Boolean(cfg.autoBypassZgDsp);
+      }
+      if (cfg.executablePath) {
+        gpuExeLabel.textContent = `実行ファイル: ${cfg.executablePath}`;
+      }
+    });
+  }
+
+  chkGpuAutoBypass?.addEventListener('change', () => {
+    window.zg01.gpuVc.saveConfig({ autoBypassZgDsp: chkGpuAutoBypass.checked });
+  });
+  document.getElementById('btn-gpu-vc-rescan')?.addEventListener('click', refreshGpuEnv);
+  document.getElementById('btn-gpu-vc-refresh')?.addEventListener('click', () => refreshGpuServerInfo(false));
+  document.getElementById('btn-gpu-vc-pick-exe')?.addEventListener('click', async () => {
+    const r = await window.zg01.gpuVc.pickExecutable();
+    if (r.ok && r.path) {
+      gpuExeLabel.textContent = `実行ファイル: ${r.path}`;
+      showToast('VCClient の起動ファイルを登録しました');
+    }
+  });
+  document.getElementById('btn-gpu-vc-launch')?.addEventListener('click', async () => {
+    const r = await window.zg01.gpuVc.launch();
+    if (r.ok) {
+      showToast(r.alreadyRunning ? 'AI サーバーはすでに起動中です' : 'AI サーバーを起動しました（起動完了まで数秒待ってから更新を押してください）');
+      setTimeout(() => refreshGpuServerInfo(true), 4000);
+    } else {
+      showToast(`起動エラー: ${r.error}`);
+    }
+  });
+  document.getElementById('btn-gpu-vc-stop')?.addEventListener('click', async () => {
+    const r = await window.zg01.gpuVc.stop();
+    showToast(r.stopped ? 'AI サーバーを停止しました' : 'アプリから起動中のサーバーはありません');
+    setTimeout(() => refreshGpuServerInfo(true), 600);
+  });
+  document.getElementById('btn-gpu-vc-open-ui')?.addEventListener('click', () => {
+    const url = gpuUrlInput.value.trim() || 'http://127.0.0.1:18888';
+    window.zg01.openExternal(url);
+  });
+  document.getElementById('btn-dl-vcclient')?.addEventListener('click', () => {
+    window.zg01.openExternal('https://github.com/w-okada/voice-changer/releases');
+  });
+  document.getElementById('btn-dl-vbcable')?.addEventListener('click', () => {
+    window.zg01.openExternal('https://vb-audio.com/Cable/');
+  });
+
+  btnGpuPassThrough?.addEventListener('click', async () => {
+    const next = !gpuVcPassThrough;
+    const r = await window.zg01.gpuVc.updateSetting('passThrough', next);
+    if (r.ok) {
+      gpuVcPassThrough = next;
+      updatePassThroughBtn();
+    } else {
+      showToast(`送信エラー: ${r.error}`);
+    }
+  });
+
+  const applyGpuTran = async (v) => {
+    gpuSliderTran.value = v;
+    gpuValTran.textContent = `${v > 0 ? '+' : ''}${v} st`;
+    await window.zg01.gpuVc.updateSetting('tran', v);
+  };
+  gpuSliderTran?.addEventListener('input', () => applyGpuTran(Number(gpuSliderTran.value)));
+  document.querySelectorAll('[data-gpu-tran]').forEach((b) => {
+    b.addEventListener('click', () => applyGpuTran(Number(b.dataset.gpuTran)));
+  });
+
+  gpuSliderFmt?.addEventListener('input', async () => {
+    const v = Number(gpuSliderFmt.value) / 10;
+    gpuValFmt.textContent = v.toFixed(1);
+    await window.zg01.gpuVc.updateSetting('formantShift', v);
+  });
+
+  gpuSelChunk?.addEventListener('change', async () => {
+    const v = Number(gpuSelChunk.value);
+    const r = await window.zg01.gpuVc.updateSetting('serverReadChunkSize', v);
+    if (r.ok) showToast(`GPU Chunk Size: ${v} に変更`);
+  });
+
+  gpuSliderOutGain?.addEventListener('input', async () => {
+    const v = Number(gpuSliderOutGain.value) / 100;
+    gpuValOutGain.textContent = `${v.toFixed(2)}x`;
+    await window.zg01.gpuVc.updateSetting('outputAudioGain', v);
+  });
+
   buildParamCard(
     'card-voice-trans', 'VOICE TRANSFORMER', 'PITCH / HARMONY', 47,
     [{ label: 'Mode (0: Harmony / 1: Pitch)', addr: 48, fmt: (v) => v ? 'Pitch' : 'Harmony' }],

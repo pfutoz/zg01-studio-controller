@@ -26,6 +26,18 @@ contextBridge.exposeInMainWorld('zg01', {
   closeHwWindow: () => ipcRenderer.invoke('zg01:close-hw-window'),
   getHwWindowState: () => ipcRenderer.invoke('zg01:get-hw-window-state'),
   setHwAlwaysOnTop: (flag) => ipcRenderer.invoke('zg01:set-hw-always-on-top', flag),
+  // GPU AI ボイチェン（RTX 5070 / VCClient 連携）
+  gpuVc: {
+    detectEnv: () => ipcRenderer.invoke('zg01:gpu-vc-env'),
+    getConfig: () => ipcRenderer.invoke('zg01:gpu-vc-get-config'),
+    saveConfig: (patch) => ipcRenderer.invoke('zg01:gpu-vc-save-config', patch),
+    getInfo: () => ipcRenderer.invoke('zg01:gpu-vc-info'),
+    updateSetting: (key, val) => ipcRenderer.invoke('zg01:gpu-vc-update', { key, val }),
+    launch: (customPath) => ipcRenderer.invoke('zg01:gpu-vc-launch', customPath),
+    stop: () => ipcRenderer.invoke('zg01:gpu-vc-stop'),
+    pickExecutable: () => ipcRenderer.invoke('zg01:gpu-vc-pick-exe'),
+  },
+  openExternal: (url) => ipcRenderer.invoke('zg01:open-external', url),
   // 公式 Yamaha ZG Controller の起動有無チェック
   checkOfficialApp: () => ipcRenderer.invoke('zg01:check-official-app'),
   // プリセット管理（一覧・保存・削除・読込・.zgpreset インポート）

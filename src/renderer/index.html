@@ -363,6 +363,145 @@
       <!-- TAB 4: VOICE FX -->
       <section class="view" id="view-fx">
         <div class="fx-layout">
+          <!-- Engine Switcher: ZG01 Built-in DSP vs GPU AI Voice Changer (RTX 5070 / VCClient) -->
+          <div class="panel vfx-engine-bar">
+            <div class="vfx-engine-left">
+              <span class="vfx-engine-title">ボイチェン処理エンジン</span>
+              <div class="seg-switch" id="vfx-engine-switch">
+                <button class="seg-btn active" data-vfx-engine="dsp">ZG01 内蔵 DSP（ゼロ遅延）</button>
+                <button class="seg-btn" data-vfx-engine="gpu">GPU AI ボイチェン（RTX / VCClient 連携）</button>
+              </div>
+            </div>
+            <div class="vfx-engine-right">
+              <label class="inline-switch" title="GPU モード切替時に ZG01 本体の内蔵 Voice FX を自動でバイパス OFF にします（Gate/Comp/EQ は維持）">
+                <input type="checkbox" id="chk-gpu-autobypass" checked />
+                <span>GPU モード時は内蔵 Voice FX を自動バイパス</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- GPU AI Voice Changer Panel (Hidden in DSP mode) -->
+          <div class="panel gpu-vc-panel hidden" id="gpu-vc-panel">
+            <div class="panel-header">
+              <h2>GPU AI ボイチェン制御 <span class="badge">RTX / Beatrice / RVC</span></h2>
+              <div class="panel-controls">
+                <button class="btn-mini" id="btn-gpu-vc-rescan">環境再チェック</button>
+                <button class="btn-mini btn-primary" id="btn-gpu-vc-refresh">サーバー接続 / 更新</button>
+              </div>
+            </div>
+
+            <!-- Environment Diagnostic Pills -->
+            <div class="gpu-env-strip">
+              <div class="gpu-env-pill">
+                <span class="gpu-dot" id="gpu-dot-hw"></span>
+                <span class="gpu-env-lbl">GPU:</span>
+                <strong id="gpu-env-name">検出中...</strong>
+              </div>
+              <div class="gpu-env-pill">
+                <span class="gpu-dot" id="gpu-dot-cable"></span>
+                <span class="gpu-env-lbl">仮想マイク:</span>
+                <strong id="gpu-env-cable">検出中...</strong>
+              </div>
+              <div class="gpu-env-pill">
+                <span class="gpu-dot" id="gpu-dot-srv"></span>
+                <span class="gpu-env-lbl">AI サーバー:</span>
+                <strong id="gpu-env-srv">OFFLINE</strong>
+              </div>
+            </div>
+
+            <!-- Server URL & Launcher Controls -->
+            <div class="gpu-server-bar">
+              <input type="text" class="gpu-url-input" id="gpu-vc-url" value="http://127.0.0.1:18888" placeholder="http://127.0.0.1:18888" />
+              <button class="btn-mini" id="btn-gpu-vc-pick-exe" title="w-okada VCClient の start_http.bat / MMVCServerSIO.exe を登録">実行ファイル指定...</button>
+              <button class="btn-mini btn-primary" id="btn-gpu-vc-launch">AIサーバー起動</button>
+              <button class="btn-mini" id="btn-gpu-vc-stop">停止</button>
+              <button class="btn-mini" id="btn-gpu-vc-open-ui">Web UIを開く</button>
+            </div>
+            <div class="gpu-exe-path" id="gpu-vc-exe-label">実行ファイル: 未設定（すでに起動中の VCClient へ接続するだけでも使えます）</div>
+
+            <!-- AI Voice Model Slots & Live Controls -->
+            <div class="gpu-vc-body">
+              <div class="gpu-slots-col">
+                <div class="preset-section-title" style="margin-bottom:6px">AI 声モデルスロット（VCClient から自動取得）</div>
+                <div class="gpu-slots-grid" id="gpu-vc-slots">
+                  <div class="gpu-slots-empty">VCClient（127.0.0.1:18888）に接続すると、読み込み済みの Beatrice / RVC 声モデル一覧がここに表示されワンクリック切替できます。</div>
+                </div>
+              </div>
+
+              <div class="gpu-controls-col">
+                <div class="gpu-ctrl-head">
+                  <button class="btn-action btn-primary" id="btn-gpu-vc-passthrough">AI 変換: ON（クリックで素声バイパス）</button>
+                </div>
+                <div class="param-row">
+                  <div class="param-row-head">
+                    <span class="param-label">Pitch（音程・半音）</span>
+                    <span class="param-val" id="gpu-val-tran">0 st</span>
+                  </div>
+                  <input type="range" class="h-slider" id="gpu-slider-tran" min="-24" max="24" step="1" value="0" />
+                  <div class="vfx-tweak-chips" style="margin-top:4px">
+                    <button class="btn-mini vfx-chip-btn" data-gpu-tran="-12">-12</button>
+                    <button class="btn-mini vfx-chip-btn" data-gpu-tran="-6">-6</button>
+                    <button class="btn-mini vfx-chip-btn" data-gpu-tran="-3">-3</button>
+                    <button class="btn-mini vfx-chip-btn" data-gpu-tran="0">±0</button>
+                    <button class="btn-mini vfx-chip-btn" data-gpu-tran="6">+6</button>
+                    <button class="btn-mini vfx-chip-btn" data-gpu-tran="12">+12</button>
+                  </div>
+                </div>
+                <div class="param-row">
+                  <div class="param-row-head">
+                    <span class="param-label">Formant Shift（声質）</span>
+                    <span class="param-val" id="gpu-val-fmt">0.0</span>
+                  </div>
+                  <input type="range" class="h-slider" id="gpu-slider-fmt" min="-20" max="20" step="1" value="0" />
+                </div>
+                <div class="gpu-mini-grid">
+                  <div class="param-row">
+                    <div class="param-row-head">
+                      <span class="param-label">Chunk（遅延 / 音質）</span>
+                    </div>
+                    <select class="mini-select" id="gpu-sel-chunk">
+                      <option value="64">64（超低遅延）</option>
+                      <option value="96">96（低遅延）</option>
+                      <option value="128" selected>128（バランス推奨）</option>
+                      <option value="192">192（高音質）</option>
+                      <option value="256">256（安定重視）</option>
+                      <option value="384">384（超高音質）</option>
+                    </select>
+                  </div>
+                  <div class="param-row">
+                    <div class="param-row-head">
+                      <span class="param-label">Output Gain</span>
+                      <span class="param-val" id="gpu-val-outgain">1.0x</span>
+                    </div>
+                    <input type="range" class="h-slider" id="gpu-slider-outgain" min="10" max="200" step="5" value="100" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Setup & LINE Routing Guide -->
+            <div class="gpu-guide-box">
+              <div class="gpu-guide-head">
+                <strong>初回セットアップ ＆ LINE / Discord 通話ルーティング</strong>
+                <div class="gpu-guide-links">
+                  <button class="btn-mini btn-primary" id="btn-dl-vcclient">w-okada VCClient 公式ページ</button>
+                  <button class="btn-mini" id="btn-dl-vbcable">VB-Cable（無料仮想マイク）</button>
+                </div>
+              </div>
+              <div class="gpu-route-flow">
+                <span>1. ZG01 マイク（内蔵Voice FX自動OFF）</span>
+                <span>→</span>
+                <span>2. VCClient（RTX GPU で AI 声質変換）</span>
+                <span>→</span>
+                <span>3. VB-Cable（CABLE Input へ出力）</span>
+                <span>→</span>
+                <span>4. LINE / Discord マイクを <strong>CABLE Output</strong> に設定</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Built-in ZG01 DSP Voice FX Container -->
+          <div id="zg-dsp-vfx-container">
           <!-- One-Click Voice Changer & FX Presets -->
           <div class="panel">
             <div class="panel-header">
@@ -401,6 +540,7 @@
             <div class="panel" id="card-voice-fx"></div>
             <div class="panel" id="card-voice-rev"></div>
             <div class="panel" id="card-game-spatial"></div>
+          </div>
           </div>
         </div>
       </section>

@@ -1,6 +1,6 @@
 {
   "name": "zg01-studio-controller",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Custom open-source desktop controller for Yamaha ZG01 & ZG02 with full hardware DSP, FFT Auto-EQ, Sampler, and Hum Synth",
   "author": "ZG01 Studio Contributors",
   "main": "src/main/main.js",
