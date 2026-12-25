@@ -4043,7 +4043,7 @@
     }
   });
   // =========================================================================
-  // 松本零士風「波動音響艦橋（LEIJI BRIDGE）」テーマ・CRTレーダー・物理計器・10パターン連携
+  // アナログコンソール テーマ・CRTスコープ・物理計器・10パターン連携
   // =========================================================================
   const THEME_STORAGE_KEY = 'zg_theme_mode';
   function applyThemeMode(mode) {
@@ -4058,11 +4058,11 @@
   document.querySelectorAll('#theme-mode-switch .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       applyThemeMode(btn.dataset.themeMode);
-      showToast(btn.dataset.themeMode === 'bridge' ? '松本零士風・波動音響艦橋モード (BRIDGE)' : '標準ダークテーマ (STD)');
+      showToast(btn.dataset.themeMode === 'bridge' ? 'アナログコンソールモード (ANALOG)' : '標準ダークテーマ (STD)');
     });
   });
 
-  // 1) トップページ中央：CRT 艦橋レーダー ＆ 光流体配管
+  // 1) トップページ中央：CRT オーディオスコープ ＆ 信号フロー
   const bridgeRadarContainer = document.getElementById('bridge-radar-container');
   const bridgeViz = (bridgeRadarContainer && window.LeijiBridgeVisualizer)
     ? new window.LeijiBridgeVisualizer(bridgeRadarContainer, {
@@ -4108,7 +4108,7 @@
   setInterval(syncBridgeTelemetry, 180);
   syncBridgeTelemetry();
 
-  // 2) トップページ・クイック音量零士メーター4連 (HP / SP / VOICE / GAME)
+  // 2) トップページ・クイック音量スロットル4連 (HP / SP / VOICE / GAME)
   const quickKnobBindings = [
     { id: 'qk-hp-vol', valId: 'qk-hp-val', addr: 233, label: 'HP 音量', def: 80 },
     { id: 'qk-sp-vol', valId: 'qk-sp-val', addr: 234, label: 'SP 音量', def: 80 },
@@ -4136,12 +4136,12 @@
     }
   }
 
-  // 3) アプリ全タブのフェーダー・スライダー・チェックボックスを松本零士物理計器へ一括昇華！
+  // 3) アプリ全タブのフェーダー・スライダー・チェックボックスをカスタム物理計器へ一括変換
   if (window.LeijiControls) {
     window.LeijiControls.upgradeAllControls(document);
   }
 
-  // 4) ワンクリック 10 パターン発進コマンドデッキ（新規 6 シーン＋既存 4 シーンの機関発進演出）
+  // 4) ワンクリック 10 パターンシーンプリセット
   async function launchGpuEqPresetScene({ cardId, title, code, phase, presetName, eqPhaseMode, extraFx, hpOnly }) {
     document.querySelectorAll('.scene-card').forEach((c) => c.classList.remove('active-scene'));
     document.getElementById(cardId)?.classList.add('active-scene');
@@ -4166,14 +4166,14 @@
       document.getElementById('btn-gpu-eq-toggle')?.click();
     }
     bridgeViz?.triggerLaunchSequence(title, code, phase);
-    showToast(`発進完了：${title}`);
+    showToast(`適用完了：${title}`);
   }
 
   document.getElementById('btn-scene-hifi')?.addEventListener('click', () => {
     launchGpuEqPresetScene({
       cardId: 'scene-card-hifi',
       title: '極上 Hi-Fi 音楽鑑賞',
-      code: '// WAVE MOTION CORE : LINEAR-PHASE FIR 1024-TAP ENGAGED',
+      code: '// LINEAR-PHASE FIR 1024-TAP ACTIVE',
       phase: 'cyan',
       presetName: 'Hi-Fi Audiophile',
       eqPhaseMode: 'linear-fir',
@@ -4184,7 +4184,7 @@
     launchGpuEqPresetScene({
       cardId: 'scene-card-fps',
       title: 'FPS ガチ足音モード',
-      code: '// TACTICAL RADAR LOCK : MIN-PHASE FOOTSTEPS PRO',
+      code: '// MIN-PHASE FOOTSTEPS PRO ACTIVE',
       phase: 'crimson',
       presetName: 'FPS Footsteps Pro',
       eqPhaseMode: 'min-phase',
@@ -4196,7 +4196,7 @@
     launchGpuEqPresetScene({
       cardId: 'scene-card-cinema',
       title: '深夜シネマ / 小音量リッチ',
-      code: '// GALAXY NIGHT CRUISE : CROSSFEED + LOUDNESS',
+      code: '// CROSSFEED + LOUDNESS ACTIVE',
       phase: 'emerald',
       presetName: 'Late Night Loudness',
       eqPhaseMode: 'linear-fir',
@@ -4209,7 +4209,7 @@
     launchGpuEqPresetScene({
       cardId: 'scene-card-edm',
       title: '重低音クラブ / EDM',
-      code: '// ENGINE OVERDRIVE : SUB-BASS HARMONIC 120%',
+      code: '// SUB-BASS HARMONIC ACTIVE',
       phase: 'amber',
       presetName: 'Deep Sub-Bass',
       eqPhaseMode: 'linear-fir',
@@ -4222,7 +4222,7 @@
     document.getElementById('btn-scene-vc-call')?.click();
     document.querySelectorAll('.scene-card').forEach((c) => c.classList.remove('active-scene'));
     document.getElementById('scene-card-fukuyama')?.classList.add('active-scene');
-    bridgeViz?.triggerLaunchSequence('福山雅治風ボイチェン稼働', '// VOICE REACTOR : LATE-NIGHT RADIO IKEBO', 'magenta');
+    bridgeViz?.triggerLaunchSequence('福山雅治風ボイチェン稼働', '// SOFT VOICE CHANGER : RADIO IKEBO', 'magenta');
   });
 
   document.getElementById('btn-scene-reset-all')?.addEventListener('click', async () => {
@@ -4248,16 +4248,16 @@
   });
 
   document.getElementById('btn-scene-steam')?.addEventListener('click', () => {
-    bridgeViz?.triggerLaunchSequence('Steam / PC ゲーム配信', '// STREAM MATRIX : PC GAME + MIC + DISCORD', 'amber');
+    bridgeViz?.triggerLaunchSequence('Steam / PC ゲーム配信', '// STREAM MIX : PC GAME + MIC + DISCORD', 'amber');
   });
   document.getElementById('btn-scene-console')?.addEventListener('click', () => {
-    bridgeViz?.triggerLaunchSequence('PS5 / Switch HDMI 配信', '// HDMI BRIDGE LINK : CONSOLE STREAM READY', 'cyan');
+    bridgeViz?.triggerLaunchSequence('PS5 / Switch HDMI 配信', '// HDMI STREAM READY', 'cyan');
   });
   document.getElementById('btn-scene-daily')?.addEventListener('click', () => {
-    bridgeViz?.triggerLaunchSequence('普段使い・音楽 / 動画鑑賞', '// CRUISE MODE : PLAYBACK & MONITOR', 'emerald');
+    bridgeViz?.triggerLaunchSequence('普段使い・音楽 / 動画鑑賞', '// PLAYBACK & MONITOR MODE', 'emerald');
   });
   document.getElementById('btn-scene-vc-call')?.addEventListener('click', () => {
-    bridgeViz?.triggerLaunchSequence('ボイチェン通話モード', '// VOICE CHANGER LINK : CABLE INPUT ACTIVE', 'magenta');
+    bridgeViz?.triggerLaunchSequence('ボイチェン通話モード', '// VOICE CHANGER : CABLE INPUT ACTIVE', 'magenta');
   });
 
   // =========================================================================

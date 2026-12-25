@@ -1,15 +1,15 @@
 'use strict';
 
-// 松本零士風「波動音響艦橋（WAVE MOTION AUDIO BRIDGE）」CRT レーダースコープ ＆ 光流体配管ビジュアライザー
-// Canvas 60fps で回転スイープ・音圧波形・エフェクト物理演出を描画し、左右の零士アナログ計器とIN→OUT配管をリアルタイム連動させる。
+// レトロアナログ・スタジオコンソール CRT オーディオスコープ ＆ リアルタイム信号フロービジュアライザー
+// Canvas 60fps でスコープ・音圧波形・エフェクト動作を描画し、アナログ指針 VU メーターと IN→OUT 配線をリアルタイム連動させる。
 
 (function () {
   const PHASE_PALETTES = {
-    cyan: { main: '#38e8ff', glow: 'rgba(56, 232, 255, 0.55)', sub: '#fbbf24', grid: 'rgba(56, 232, 255, 0.16)', label: 'WAVE-MOTION CYAN' },
-    amber: { main: '#ffb020', glow: 'rgba(255, 176, 32, 0.55)', sub: '#38e8ff', grid: 'rgba(255, 176, 32, 0.16)', label: 'ENGINE AMBER' },
-    crimson: { main: '#ff4d4f', glow: 'rgba(255, 77, 79, 0.55)', sub: '#fbbf24', grid: 'rgba(255, 77, 79, 0.16)', label: 'TACTICAL RED' },
-    magenta: { main: '#e879f9', glow: 'rgba(232, 121, 249, 0.55)', sub: '#38e8ff', grid: 'rgba(232, 121, 249, 0.16)', label: 'GALAXY VIOLET' },
-    emerald: { main: '#34d399', glow: 'rgba(52, 211, 153, 0.55)', sub: '#fbbf24', grid: 'rgba(52, 211, 153, 0.16)', label: 'RADAR GREEN' },
+    cyan: { main: '#38e8ff', glow: 'rgba(56, 232, 255, 0.55)', sub: '#fbbf24', grid: 'rgba(56, 232, 255, 0.16)', label: 'HI-FI CYAN' },
+    amber: { main: '#ffb020', glow: 'rgba(255, 176, 32, 0.55)', sub: '#38e8ff', grid: 'rgba(255, 176, 32, 0.16)', label: 'STUDIO AMBER' },
+    crimson: { main: '#ff4d4f', glow: 'rgba(255, 77, 79, 0.55)', sub: '#fbbf24', grid: 'rgba(255, 77, 79, 0.16)', label: 'FPS RED' },
+    magenta: { main: '#e879f9', glow: 'rgba(232, 121, 249, 0.55)', sub: '#38e8ff', grid: 'rgba(232, 121, 249, 0.16)', label: 'VOICE VIOLET' },
+    emerald: { main: '#34d399', glow: 'rgba(52, 211, 153, 0.55)', sub: '#fbbf24', grid: 'rgba(52, 211, 153, 0.16)', label: 'MONITOR GREEN' },
   };
 
   class LeijiBridgeVisualizer {
@@ -65,9 +65,9 @@
       if (!this.container) return;
       this.container.innerHTML = `
         <div class="bridge-cockpit">
-          <!-- 左翼：IN → DSP 機関配管 -->
+          <!-- 左：入力 → DSP ルーティング -->
           <div class="bridge-wing left-wing">
-            <div class="bridge-wing-title">SIGNAL INTAKE // 入力・機関部</div>
+            <div class="bridge-wing-title">SIGNAL INPUT // 入力・処理部</div>
             <div class="pipe-chain" id="pipe-pb-in">
               <button class="pipe-node" data-jump="quick" title="Windows / HDMI 入力ソース">
                 <span class="pn-led on"></span>
@@ -97,13 +97,13 @@
             </div>
           </div>
 
-          <!-- 中央：丸型 CRT 艦橋レーダースコープ -->
+          <!-- 中央：丸型 CRT オーディオスコープ -->
           <div class="bridge-crt-bezel">
             <span class="rivet tl"></span><span class="rivet tr"></span>
             <span class="rivet bl"></span><span class="rivet br"></span>
             <div class="crt-top-plate">
-              <span class="crt-tag">WAVE MOTION AUDIO RADAR</span>
-              <span class="crt-phase-tag" id="crt-phase-label">ENGINE AMBER</span>
+              <span class="crt-tag">CRT AUDIO MONITOR</span>
+              <span class="crt-phase-tag" id="crt-phase-label">STUDIO AMBER</span>
             </div>
             <div class="crt-screen-frame">
               <canvas id="bridge-radar-canvas" width="248" height="210"></canvas>
@@ -116,9 +116,9 @@
             </div>
           </div>
 
-          <!-- 右翼：零士アナログ出力計 ＆ OUT 配管 -->
+          <!-- 右：アナログ指針 VU メーター ＆ 出力 -->
           <div class="bridge-wing right-wing">
-            <div class="bridge-wing-title">OUTPUT REACTOR // 出力計・送出</div>
+            <div class="bridge-wing-title">SIGNAL OUTPUT // 出力計・送出</div>
             <div class="bridge-mini-meters">
               <div class="mini-leiji-meter" id="mini-meter-pb">
                 <svg viewBox="0 0 100 62" width="108" height="66">
@@ -195,8 +195,8 @@
         ov.innerHTML = `
           <div class="blo-scan"></div>
           <div class="blo-box">
-            <div class="blo-code" id="blo-code">// WAVE MOTION ENGINE ENGAGED</div>
-            <div class="blo-title" id="blo-title">機関接続完了</div>
+            <div class="blo-code" id="blo-code">// AUDIO PRESET APPLIED</div>
+            <div class="blo-title" id="blo-title">設定適用完了</div>
           </div>
         `;
         document.body.appendChild(ov);
@@ -218,8 +218,8 @@
       const codeEl = document.getElementById('blo-code');
       const titleEl = document.getElementById('blo-title');
       if (!ov) return;
-      if (codeEl) codeEl.textContent = code || '// ENERGY CHARGE 100% — LINK ESTABLISHED';
-      if (titleEl) titleEl.textContent = title || '機関設定完了';
+      if (codeEl) codeEl.textContent = code || '// PRESET APPLIED';
+      if (titleEl) titleEl.textContent = title || '設定適用完了';
       ov.classList.remove('hidden', 'fade-out');
       clearTimeout(this._ovTimer1);
       clearTimeout(this._ovTimer2);
@@ -331,7 +331,7 @@
       this._smoothMic += ((s.micMuted ? 0 : s.micLevel) - this._smoothMic) * 0.28;
       if (this._flashAlpha > 0.01) this._flashAlpha *= 0.90;
 
-      // 左右の零士ミニアナログ指針メーターを更新 (-65deg .. +65deg)
+      // アナログ指針 VU メーターを更新 (-65deg .. +65deg)
       const pbNeedle = this.container?.querySelector('#mlm-needle-pb');
       if (pbNeedle) {
         const deg = -65 + Math.min(1, this._smoothPb * 1.15) * 130;

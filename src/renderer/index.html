@@ -59,8 +59,8 @@
         <button class="btn-action btn-help-q" id="btn-help-open" data-help-tab="devices" title="IN/OUT 配線＆デバイス解説ガイドを開く">?</button>
         <button class="btn-action" id="btn-full-help-open" title="全機能の画面イメージ付き HTML 総合マニュアルを別ウィンドウで開く (F1キー)">総合HELP (F1)</button>
         <button class="btn-action" id="btn-check-update" title="自動・手動アップデート管理（GitHub最新確認／ローカル .exe から手動更新）">アップデート</button>
-        <div class="seg-switch" id="theme-mode-switch" title="艦橋デザイン (BRIDGE) / 標準ダーク (STD) 切替">
-          <button class="seg-btn active" data-theme-mode="bridge">艦橋</button>
+        <div class="seg-switch" id="theme-mode-switch" title="アナログコンソール (ANALOG) / 標準ダーク (STD) 切替">
+          <button class="seg-btn active" data-theme-mode="bridge">ANALOG</button>
           <button class="seg-btn" data-theme-mode="std">STD</button>
         </div>
         <div class="seg-switch" title="Language / 表示言語">
@@ -95,16 +95,16 @@
     <!-- Main Content + Optional Right-Side ZG01 Live Hardware Dock -->
     <div class="app-body">
     <main class="workspace">
-      <!-- TAB 0: QUICK STREAMING SETUP (一発設定・波動音響艦橋) -->
+      <!-- TAB 0: QUICK STREAMING SETUP (一発設定・スタジオコンソール) -->
       <section class="view active" id="view-quick">
-        <!-- 1. 松本零士風 CRT 艦橋レーダー ＆ 光流体配管 ＆ 日本語ステータス電光掲示板 -->
+        <!-- 1. CRT オーディオスコープ ＆ リアルタイム信号フロー ＆ 日本語ステータスバー -->
         <div class="panel bridge-radar-panel" id="bridge-radar-container"></div>
 
-        <!-- 2. クイック音量零士メーター4連 ＆ Windows 既定 IN/OUT 直結バー -->
+        <!-- 2. クイック音量スロットル4連 ＆ Windows 既定 IN/OUT 直結バー -->
         <div class="bridge-quick-strip">
           <div class="panel quick-knobs-panel">
             <div class="qk-head">
-              <span class="qk-title">主要出力・波動機関スロットル</span>
+              <span class="qk-title">主要出力・クイック音量スロットル</span>
               <span class="badge">DIRECT THROTTLE</span>
             </div>
             <div class="quick-knobs-row">
@@ -147,10 +147,10 @@
           </div>
         </div>
 
-        <!-- 3. ワンクリック 10 パターン発進コマンドデッキ -->
+        <!-- 3. ワンクリック 10 パターンシーンプリセット -->
         <div class="panel">
           <div class="panel-header">
-            <h2><span data-i18n="quick.header">配信・用途別 かんたん一発設定</span> <span class="badge">10-PATTERN BRIDGE DECK</span></h2>
+            <h2><span data-i18n="quick.header">配信・用途別 かんたん一発設定</span> <span class="badge">10-PATTERN PRESET DECK</span></h2>
           </div>
           <p class="quick-lead" data-i18n="quick.desc"></p>
 
@@ -170,7 +170,7 @@
                 <span>Hi-Fi Audiophile</span>
                 <span>Windows自動切替</span>
               </div>
-              <button class="scene-apply-btn" id="btn-scene-hifi">極上 Hi-Fi モードを発進</button>
+              <button class="scene-apply-btn" id="btn-scene-hifi">極上 Hi-Fi モードを適用</button>
             </div>
 
             <!-- NEW Card B: FPS ガチ足音モード -->
@@ -188,7 +188,7 @@
                 <span>HPF 85Hz</span>
                 <span>HP 出力</span>
               </div>
-              <button class="scene-apply-btn" id="btn-scene-fps">FPS 足音モードを発進</button>
+              <button class="scene-apply-btn" id="btn-scene-fps">FPS 足音モードを適用</button>
             </div>
 
             <!-- NEW Card C: 深夜シネマ / 小音量リッチ -->
@@ -206,7 +206,7 @@
                 <span>Late Night EQ</span>
                 <span>HP 出力</span>
               </div>
-              <button class="scene-apply-btn" id="btn-scene-cinema">深夜シネマモードを発進</button>
+              <button class="scene-apply-btn" id="btn-scene-cinema">深夜シネマモードを適用</button>
             </div>
 
             <!-- NEW Card D: 重低音クラブ / EDM -->
@@ -224,7 +224,7 @@
                 <span>Sub Harmonic</span>
                 <span>Glue コンプ</span>
               </div>
-              <button class="scene-apply-btn" id="btn-scene-edm">重低音 EDM モードを発進</button>
+              <button class="scene-apply-btn" id="btn-scene-edm">重低音 EDM モードを適用</button>
             </div>
 
             <!-- NEW Card E: 推しボイチェン：福山雅治風 -->
@@ -242,7 +242,7 @@
                 <span>Warmth 40%</span>
                 <span>CABLE Input 自動</span>
               </div>
-              <button class="scene-apply-btn" id="btn-scene-fukuyama">福山雅治風ボイチェンを発進</button>
+              <button class="scene-apply-btn" id="btn-scene-fukuyama">福山雅治風ボイチェンを起動</button>
             </div>
 
             <!-- NEW Card F: 安心ノーマル復帰（全解除） -->

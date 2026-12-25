@@ -1,8 +1,8 @@
 'use strict';
 
-// 松本零士風（宇宙戦艦ヤマト / 銀河鉄道999）物理計器コンポーネント群
+// レトロアナログ・スタジオ計器コンポーネント群
 // 既存の <input type="range"> / <input type="checkbox"> と完全双方向同期し、
-// BRIDGE テーマ時に標準フォーム要素を「零士メーター」「T字スラストレバー」「圧力バー」「六角ナット金属トグル＋電球ランプ」へ置換する。
+// ANALOG テーマ時に標準フォーム要素を「水平レベルスロットル」「メカニカル縦フェーダー」「セグメントバー」「金属トグル＋パイロットランプ」へ置換する。
 
 (function () {
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -38,8 +38,8 @@
   }
 
   /**
-   * 1. 水平「波動機関スロットル＆圧力計」（クリック一発移動＋横ドラッグ＋両端 − / ＋ 微調整ボタン）
-   * リベット留め装甲ハウジング + 放射目盛り＆RED ZONE + 発光プラズマ管 + 金属スロットルハンドル + 臨界LED
+   * 1. 水平「レベルスロットル＆ゲージ」（クリック一発移動＋横ドラッグ＋両端 − / ＋ 微調整ボタン）
+   * リベット留めハウジング + アナログ目盛り＆RED ZONE + 発光レベルバー + 金属ハンドル + ピークLED
    */
   function attachLeijiMeterKnob(inputEl, opts = {}) {
     if (!inputEl || inputEl.dataset.leijiUpgraded) return null;
@@ -169,7 +169,7 @@
   }
 
   /**
-   * 2. 波動機関「T字スラストレバー」（ミキサー縦フェーダー置換）
+   * 2. メカニカル縦フェーダー（ミキサー縦フェーダー置換）
    */
   function attachThrustFader(inputEl) {
     if (!inputEl || inputEl.dataset.leijiUpgraded) return null;
@@ -418,10 +418,10 @@
   }
 
   /**
-   * アプリ全体の標準スライダー・縦フェーダー・チェックボックスを一括で零士物理計器へ昇華
+   * アプリ全体の標準スライダー・縦フェーダー・チェックボックスを一括でアナログ計器へ変換
    */
   function upgradeAllControls(root = document) {
-    // 1) GPU マスタリング EQ の FX & L/R Boost スライダー → 零士メーターノブ化
+    // 1) GPU マスタリング EQ の FX & L/R Boost スライダー → 水平レベルスロットル化
     const gpuEqKnobConfigs = [
       { id: 'gpueq-sl-width', valId: 'gpueq-val-width', def: 100, redZonePct: 0.72 },
       { id: 'gpueq-sl-crossfeed', valId: 'gpueq-val-crossfeed', def: 0, redZonePct: 0.85 },
@@ -449,7 +449,7 @@
       }
     }
 
-    // 2) 内蔵ソフトボイチェンの 6 パラメータ → 零士メーターノブ化
+    // 2) 内蔵ソフトボイチェンの 6 パラメータ → 水平レベルスロットル化
     const softVcKnobConfigs = [
       { id: 'soft-vc-pitch', valId: 'soft-vc-pitch-val', def: 0, redZonePct: 0.82 },
       { id: 'soft-vc-formant', valId: 'soft-vc-formant-val', def: 0, redZonePct: 0.82 },
@@ -472,7 +472,7 @@
       }
     }
 
-    // 3) ミキサーの縦フェーダー → 波動機関 T字スラストレバー化
+    // 3) ミキサーの縦フェーダー → メカニカル縦フェーダー化
     root.querySelectorAll('input[type="range"].v-fader').forEach((el) => {
       attachThrustFader(el);
     });
