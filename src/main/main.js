@@ -12,6 +12,15 @@ const { YsusbTransport } = require('./ysusb-transport');
 const protocol = require('./zg01-protocol');
 const { parseZgPresetFile } = require('./zgpreset-parser');
 const { GpuVcBridge } = require('./gpu-vc-bridge');
+const { SongRecognizer } = require('./song-recognizer');
+const { WinAudioRouter } = require('./win-audio-router');
+const { AppAutoUpdater } = require('./auto-updater');
+
+// ---- 二重起動抑止（Single-Instance Lock）----
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
 
 // 全375パラメータのアドレス・型・範囲マップを読み込み、アドレス引き辞書を作成
 const controlMap = require('../shared/control-map-zg01.json');
@@ -33,16 +42,33 @@ for (const c of controlMap) {
 
 let mainWindow = null;
 let hardwareWindow = null;
+let helpManualWindow = null;
 let hwAlwaysOnTop = false;
 let gpuVcBridge = null;
+let songRecognizer = null;
+const winAudioRouter = new WinAudioRouter();
 const transport = new YsusbTransport();
 let lastStatus = { connected: false, error: null, deviceInfo: null };
+
+const autoUpdater = new AppAutoUpdater({
+  currentVersion: app.getVersion(),
+  onStateChange: (st) => {
+    broadcastToWindows('zg01:updater-state', st);
+  },
+});
 
 function getGpuVcBridge() {
   if (!gpuVcBridge) {
     gpuVcBridge = new GpuVcBridge(app.getPath('userData'));
   }
   return gpuVcBridge;
+}
+
+function getSongRecognizer() {
+  if (!songRecognizer) {
+    songRecognizer = new SongRecognizer(app.getPath('userData'));
+  }
+  return songRecognizer;
 }
 
 /** 開いている全ウィンドウ（メイン＋独立ZG01ビジュアル）へ安全に IPC 送信する */
@@ -204,6 +230,33 @@ function createHardwareWindow() {
   }
 }
 
+/** 全機能 HTML 総合マニュアルウィンドウを生成する */
+function createHelpManualWindow() {
+  if (helpManualWindow && !helpManualWindow.isDestroyed()) {
+    helpManualWindow.show();
+    helpManualWindow.focus();
+    return;
+  }
+  helpManualWindow = new BrowserWindow({
+    width: 1180,
+    height: 820,
+    minWidth: 860,
+    minHeight: 600,
+    backgroundColor: '#0a0e16',
+    title: 'ZG01 / ZG02 Studio Controller — 総合 HELP マニュアル',
+    icon: getIconPath(),
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  helpManualWindow.loadFile(path.join(__dirname, '../renderer/help-manual.html'));
+  helpManualWindow.on('closed', () => {
+    helpManualWindow = null;
+  });
+}
+
 /** メインウィンドウを生成する */
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -227,6 +280,9 @@ function createWindow() {
     mainWindow = null;
     if (hardwareWindow && !hardwareWindow.isDestroyed()) {
       hardwareWindow.close();
+    }
+    if (helpManualWindow && !helpManualWindow.isDestroyed()) {
+      helpManualWindow.close();
     }
   });
 }
@@ -395,6 +451,10 @@ ipcMain.handle('zg01:open-hw-window', () => {
   createHardwareWindow();
   return { ok: true, open: true, alwaysOnTop: hwAlwaysOnTop };
 });
+ipcMain.handle('zg01:open-help-manual', () => {
+  createHelpManualWindow();
+  return { ok: true };
+});
 
 // ---- GPU AI ボイチェン（RTX 5070 / VCClient 連携）IPC ----
 ipcMain.handle('zg01:gpu-vc-env', () => getGpuVcBridge().detectEnvironment());
@@ -424,6 +484,25 @@ ipcMain.handle('zg01:open-external', (_, url) => {
   }
   return { ok: false };
 });
+
+// ---- Shazam 風 楽曲認識 & Amazon Music リンク ----
+ipcMain.handle('zg01:song-recognize', (_, wavUint8) => {
+  return getSongRecognizer().recognizeWavBuffer(wavUint8);
+});
+ipcMain.handle('zg01:song-history', () => {
+  return getSongRecognizer().getHistory();
+});
+ipcMain.handle('zg01:song-clear-history', () => {
+  return getSongRecognizer().clearHistory();
+});
+
+// ---- Windows 既定オーディオ IN / OUT 切替 ----
+ipcMain.handle('zg01:win-audio-list', () => winAudioRouter.listDevices());
+ipcMain.handle('zg01:win-audio-set-default', (_, { deviceId, setComm }) => {
+  return winAudioRouter.setDefaultDevice(deviceId, Boolean(setComm));
+});
+ipcMain.handle('zg01:win-audio-gpu-eq-on', () => winAudioRouter.switchPlaybackToCableForGpuEq());
+ipcMain.handle('zg01:win-audio-gpu-eq-off', () => winAudioRouter.restorePlaybackFromGpuEq());
 ipcMain.handle('zg01:close-hw-window', () => {
   if (hardwareWindow && !hardwareWindow.isDestroyed()) {
     hardwareWindow.close();
@@ -660,6 +739,7 @@ function startControlBridgeServer() {
   controlBridgeServer.listen(BRIDGE_PORT, '127.0.0.1');
 }
 
+if (gotSingleInstanceLock) {
 app.whenReady().then(() => {
   startControlBridgeServer();
   // Windows システム再生音（WASAPI ループバック）をダイアログ無しで Web Audio API へ渡す設定
@@ -679,18 +759,76 @@ app.whenReady().then(() => {
   createWindow();
   // Auto-connect to ZG01 on startup
   setTimeout(() => transport.connect(), 300);
+  // 起動 4 秒後にバックグラウンドで静かに最新リリースを確認
+  setTimeout(() => autoUpdater.checkForUpdates({ silent: true }), 4000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+}
+
+// 2つ目のインスタンス起動を検知したら既存ウィンドウを前面へ復帰させる
+app.on('second-instance', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
+
+// ---- 自動アップデート IPC ハンドラ ----
+ipcMain.handle('zg01:updater-get-state', () => autoUpdater.getState());
+ipcMain.handle('zg01:updater-check', async () => autoUpdater.checkForUpdates({ silent: false }));
+ipcMain.handle('zg01:updater-download', async () => autoUpdater.downloadUpdate());
+ipcMain.handle('zg01:updater-install', () => {
+  const res = autoUpdater.installDownloadedUpdate(() => {
+    winAudioRouter.restoreSyncOnQuit();
+    transport.disconnect();
+    if (gpuVcBridge) gpuVcBridge.stopServer();
+  });
+  if (res.ok) {
+    setTimeout(() => app.quit(), 250);
+  }
+  return res;
+});
+// 手動アップデート：ローカルのインストーラ (.exe) を選んで安全に上書き更新
+ipcMain.handle('zg01:updater-install-manual-exe', async () => {
+  const r = await dialog.showOpenDialog(mainWindow, {
+    title: '手動アップデート用インストーラ (.exe) を選択',
+    filters: [{ name: 'Windows インストーラ (*.exe)', extensions: ['exe'] }],
+    properties: ['openFile'],
+  });
+  if (r.canceled || !r.filePaths || !r.filePaths[0]) {
+    return { ok: false, canceled: true };
+  }
+  const exePath = r.filePaths[0];
+  try {
+    winAudioRouter.restoreSyncOnQuit();
+    transport.disconnect();
+    if (gpuVcBridge) gpuVcBridge.stopServer();
+    const { spawn } = require('child_process');
+    const child = spawn(exePath, [], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+    });
+    child.unref();
+    setTimeout(() => app.quit(), 250);
+    return { ok: true, exePath };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
 
 app.on('before-quit', () => {
+  winAudioRouter.restoreSyncOnQuit();
   transport.disconnect();
   if (gpuVcBridge) gpuVcBridge.stopServer();
 });
 
 app.on('window-all-closed', () => {
+  winAudioRouter.restoreSyncOnQuit();
   transport.disconnect();
   if (gpuVcBridge) gpuVcBridge.stopServer();
   if (process.platform !== 'darwin') app.quit();

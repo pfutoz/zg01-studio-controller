@@ -38,8 +38,8 @@
           <button class="seg-btn" data-seg-addr="258" data-seg-val="1">HDMI 2</button>
         </div>
         <div class="divider-v"></div>
-        <button class="btn-pill btn-danger-toggle" id="btn-mic-mute" title="Mic Mute (addr 1)">MIC MUTE</button>
-        <button class="btn-pill btn-amber-toggle" id="btn-p48v" title="48V Phantom Power (addr 0)">+48V</button>
+        <button class="btn-pill btn-danger-toggle btn-ignition" id="btn-mic-mute" title="Mic Mute (addr 1)">MIC MUTE</button>
+        <button class="btn-pill btn-amber-toggle btn-ignition" id="btn-p48v" title="48V Phantom Power (addr 0)">+48V</button>
         <div class="divider-v"></div>
         <button class="btn-action hw-only" id="btn-state-read" data-i18n="btn.sync" title="Read direct MIC state from ZG01">同期</button>
         <div class="seg-switch hw-only" id="hw-slot-picker" title="ZG01 本体 1/2/3 スロット切替（選択中スロットへ本体保存）">
@@ -52,6 +52,13 @@
         <button class="btn-action" id="btn-hw-dock-toggle" title="ZG01 リアルタイム本体ビジュアルを右側に表示">ZG01図</button>
         <button class="btn-action" id="btn-hw-popout" title="ZG01 本体ビジュアルを独立した別ウィンドウで横に表示">別窓</button>
         <button class="btn-action" id="btn-reconnect" data-i18n="btn.reconnect" title="Reconnect USB bulk interface">再接続</button>
+        <button class="btn-action btn-help-q" id="btn-help-open" data-help-tab="devices" title="IN/OUT 配線＆デバイス解説ガイドを開く">?</button>
+        <button class="btn-action" id="btn-full-help-open" title="全機能の画面イメージ付き HTML 総合マニュアルを別ウィンドウで開く (F1キー)">総合HELP (F1)</button>
+        <button class="btn-action" id="btn-check-update" title="自動・手動アップデート管理（GitHub最新確認／ローカル .exe から手動更新）">アップデート</button>
+        <div class="seg-switch" id="theme-mode-switch" title="艦橋デザイン (BRIDGE) / 標準ダーク (STD) 切替">
+          <button class="seg-btn active" data-theme-mode="bridge">艦橋</button>
+          <button class="seg-btn" data-theme-mode="std">STD</button>
+        </div>
         <div class="seg-switch" title="Language / 表示言語">
           <button class="seg-btn lang-btn" data-lang="ja">JP</button>
           <button class="seg-btn lang-btn" data-lang="en">EN</button>
@@ -65,18 +72,192 @@
       <button class="btn-mini" id="btn-recheck-official" data-i18n="btn.recheck">再確認</button>
     </div>
 
+    <!-- Auto-Update Notification Banner -->
+    <div class="update-banner hidden" id="update-banner">
+      <div class="ub-left">
+        <span class="ub-badge">UPDATE</span>
+        <span class="ub-msg" id="ub-msg">新バージョンが利用可能です</span>
+        <div class="ub-progress hidden" id="ub-progress">
+          <div class="ub-progress-fill" id="ub-progress-fill"></div>
+        </div>
+      </div>
+      <div class="ub-actions">
+        <button class="btn-mini btn-primary" id="btn-ub-action">今すぐダウンロード＆更新</button>
+        <button class="btn-mini" id="btn-ub-release">詳細</button>
+        <button class="btn-mini" id="btn-ub-dismiss">あとで</button>
+      </div>
+    </div>
+
     <!-- Main Content + Optional Right-Side ZG01 Live Hardware Dock -->
     <div class="app-body">
     <main class="workspace">
-      <!-- TAB 0: QUICK STREAMING SETUP (一発設定) -->
+      <!-- TAB 0: QUICK STREAMING SETUP (一発設定・波動音響艦橋) -->
       <section class="view active" id="view-quick">
+        <!-- 1. 松本零士風 CRT 艦橋レーダー ＆ 光流体配管 ＆ 日本語ステータス電光掲示板 -->
+        <div class="panel bridge-radar-panel" id="bridge-radar-container"></div>
+
+        <!-- 2. クイック音量零士メーター4連 ＆ Windows 既定 IN/OUT 直結バー -->
+        <div class="bridge-quick-strip">
+          <div class="panel quick-knobs-panel">
+            <div class="qk-head">
+              <span class="qk-title">主要出力・波動機関スロットル</span>
+              <span class="badge">DIRECT THROTTLE</span>
+            </div>
+            <div class="quick-knobs-row">
+              <div class="qk-item">
+                <input type="range" id="qk-hp-vol" min="0" max="127" value="80" />
+                <div class="qk-sub" id="qk-hp-val">HP 音量</div>
+              </div>
+              <div class="qk-item">
+                <input type="range" id="qk-sp-vol" min="0" max="127" value="80" />
+                <div class="qk-sub" id="qk-sp-val">SP 音量</div>
+              </div>
+              <div class="qk-item">
+                <input type="range" id="qk-voice-vol" min="0" max="127" value="88" />
+                <div class="qk-sub" id="qk-voice-val">通話 (VOICE)</div>
+              </div>
+              <div class="qk-item">
+                <input type="range" id="qk-game-vol" min="0" max="127" value="103" />
+                <div class="qk-sub" id="qk-game-val">ゲーム (GAME)</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel win-audio-bar" id="win-audio-bar">
+            <div class="win-audio-head">
+              <span class="win-audio-title">Windows 既定 IN / OUT 切替</span>
+              <span class="badge">OS DIRECT</span>
+            </div>
+            <div class="win-audio-controls">
+              <label class="win-audio-field">
+                <span>出力（再生）</span>
+                <select class="mini-select" id="win-out-select"></select>
+              </label>
+              <label class="win-audio-field">
+                <span>入力（マイク）</span>
+                <select class="mini-select" id="win-in-select"></select>
+              </label>
+              <button class="btn-mini btn-primary" id="btn-win-audio-zg-default" title="Windows の既定出力を スピーカー (Yamaha ZG01) に戻します">ZG01通常へ戻す</button>
+              <button class="btn-mini" id="btn-win-audio-refresh" title="Windows のオーディオデバイス一覧を再取得">更新</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. ワンクリック 10 パターン発進コマンドデッキ -->
         <div class="panel">
           <div class="panel-header">
-            <h2><span data-i18n="quick.header">配信・用途別 かんたん一発設定</span> <span class="badge" data-i18n="quick.badge">ONE-CLICK SCENE</span></h2>
+            <h2><span data-i18n="quick.header">配信・用途別 かんたん一発設定</span> <span class="badge">10-PATTERN BRIDGE DECK</span></h2>
           </div>
           <p class="quick-lead" data-i18n="quick.desc"></p>
 
           <div class="scene-grid">
+            <!-- NEW Card A: 極上 Hi-Fi 音楽鑑賞 -->
+            <div class="scene-card scene-tone-cyan" id="scene-card-hifi">
+              <div class="scene-card-head">
+                <div class="scene-icon"><span class="ico" data-ico="headphones" data-ico-size="22"></span></div>
+                <div>
+                  <h3>極上 Hi-Fi 音楽鑑賞</h3>
+                  <span class="badge">GPU 31-BAND LINEAR-PHASE FIR</span>
+                </div>
+              </div>
+              <p class="scene-desc">Windows 出力を自動で仮想ケーブル経由に切替え、位相ズレゼロの GPU 31Band マスタリング EQ（Hi-Fi Audiophile）を一発起動します。</p>
+              <div class="scene-pills">
+                <span>Linear-Phase FIR</span>
+                <span>Hi-Fi Audiophile</span>
+                <span>Windows自動切替</span>
+              </div>
+              <button class="scene-apply-btn" id="btn-scene-hifi">極上 Hi-Fi モードを発進</button>
+            </div>
+
+            <!-- NEW Card B: FPS ガチ足音モード -->
+            <div class="scene-card scene-tone-crimson" id="scene-card-fps">
+              <div class="scene-card-head">
+                <div class="scene-icon"><span class="ico" data-ico="activity" data-ico-size="22"></span></div>
+                <div>
+                  <h3>FPS ガチ足音モード</h3>
+                  <span class="badge">MIN-PHASE · FOOTSTEPS PRO</span>
+                </div>
+              </div>
+              <p class="scene-desc">HPF 85Hz で爆発の濁りをカットし、2k〜5kHz の足音・リロード音だけを極限低遅延（Min-Phase）でクッキリ浮き上がらせます。</p>
+              <div class="scene-pills">
+                <span>Min-Phase 極限低遅延</span>
+                <span>HPF 85Hz</span>
+                <span>HP 出力</span>
+              </div>
+              <button class="scene-apply-btn" id="btn-scene-fps">FPS 足音モードを発進</button>
+            </div>
+
+            <!-- NEW Card C: 深夜シネマ / 小音量リッチ -->
+            <div class="scene-card scene-tone-emerald" id="scene-card-cinema">
+              <div class="scene-card-head">
+                <div class="scene-icon"><span class="ico" data-ico="tv" data-ico-size="22"></span></div>
+                <div>
+                  <h3>深夜シネマ / 小音量リッチ</h3>
+                  <span class="badge">CROSSFEED + LATE NIGHT</span>
+                </div>
+              </div>
+              <p class="scene-desc">ヘッドホン特有の疲れを減らす Crossfeed と小音量でも迫力が痩せないラウドネス補正を一発起動。深夜の映画・アニメ鑑賞に最適です。</p>
+              <div class="scene-pills">
+                <span>Crossfeed 35%</span>
+                <span>Late Night EQ</span>
+                <span>HP 出力</span>
+              </div>
+              <button class="scene-apply-btn" id="btn-scene-cinema">深夜シネマモードを発進</button>
+            </div>
+
+            <!-- NEW Card D: 重低音クラブ / EDM -->
+            <div class="scene-card scene-tone-amber" id="scene-card-edm">
+              <div class="scene-card-head">
+                <div class="scene-icon"><span class="ico" data-ico="sliders" data-ico-size="22"></span></div>
+                <div>
+                  <h3>重低音クラブ / EDM</h3>
+                  <span class="badge">DEEP SUB-BASS HARMONIC</span>
+                </div>
+              </div>
+              <p class="scene-desc">Sub-Bass 倍音エンハンサー＋重低音ブースト＋音圧 Glue コンプで、ライブ会場のような腹に響く迫力を一発で再現します。</p>
+              <div class="scene-pills">
+                <span>Deep Sub-Bass</span>
+                <span>Sub Harmonic</span>
+                <span>Glue コンプ</span>
+              </div>
+              <button class="scene-apply-btn" id="btn-scene-edm">重低音 EDM モードを発進</button>
+            </div>
+
+            <!-- NEW Card E: 推しボイチェン：福山雅治風 -->
+            <div class="scene-card scene-tone-magenta" id="scene-card-fukuyama">
+              <div class="scene-card-head">
+                <div class="scene-icon"><span class="ico" data-ico="mic" data-ico-size="22"></span></div>
+                <div>
+                  <h3>推しボイチェン：福山雅治風</h3>
+                  <span class="badge">INSTANT RADIO IKEBO</span>
+                </div>
+              </div>
+              <p class="scene-desc">艶のある低音ラジオ風ボイチェンを 1 クリックで即起動！LINE や Discord の通話がそのまま盛り上がります。</p>
+              <div class="scene-pills">
+                <span>Pitch -3.0</span>
+                <span>Warmth 40%</span>
+                <span>CABLE Input 自動</span>
+              </div>
+              <button class="scene-apply-btn" id="btn-scene-fukuyama">福山雅治風ボイチェンを発進</button>
+            </div>
+
+            <!-- NEW Card F: 安心ノーマル復帰（全解除） -->
+            <div class="scene-card scene-tone-safe" id="scene-card-reset-all">
+              <div class="scene-card-head">
+                <div class="scene-icon"><span class="ico" data-ico="refresh" data-ico-size="22"></span></div>
+                <div>
+                  <h3>安心ノーマル復帰（全解除）</h3>
+                  <span class="badge">EMERGENCY NORMALIZE</span>
+                </div>
+              </div>
+              <p class="scene-desc">「音が変になった」「元に戻したい」時の緊急リセット！GPU EQ・ボイチェンを全て停止し、Windows 既定出力を <strong>スピーカー (Yamaha ZG01)</strong> に戻します。</p>
+              <div class="scene-pills">
+                <span>GPU EQ 停止</span>
+                <span>ボイチェン 停止</span>
+                <span>Windows出力復帰</span>
+              </div>
+              <button class="scene-apply-btn" id="btn-scene-reset-all">通常状態へ完全復帰</button>
+            </div>
             <!-- Card 1: Steam / PC Game Streaming -->
             <div class="scene-card" id="scene-card-steam">
               <div class="scene-card-head">
@@ -159,6 +340,36 @@
                 </ul>
               </div>
             </div>
+
+            <!-- Card 4: LINE / Discord Voice Changer Call (One-Click Auto Start!) -->
+            <div class="scene-card" id="scene-card-vc-call">
+              <div class="scene-card-head">
+                <div class="scene-icon"><span class="ico" data-ico="mic" data-ico-size="22"></span></div>
+                <div>
+                  <h3>LINE / Discord ボイチェン通話</h3>
+                  <span class="badge">ONE-CLICK VOICE CHANGER</span>
+                </div>
+              </div>
+              <p class="scene-desc">ZG01 の通話設定・入力(Voice)・出力(CABLE Input)・内蔵ソフトボイチェン起動までをボタン1発で全自動セットします。</p>
+              <div class="scene-options">
+                <select class="mini-select" id="scene-vc-preset-picker" style="width:100%">
+                  <option value="fukuyama-radio">福山雅治風（艶・深夜ラジオ）</option>
+                  <option value="natural-female">ナチュラル女性声</option>
+                  <option value="kawaii-anime">高音アニメ・カワボ</option>
+                  <option value="deep-ikebo">渋め低音イケボ</option>
+                  <option value="whisper-asmr">ウィスパー＆エア感</option>
+                  <option value="demon-boss">重低音・魔王系</option>
+                </select>
+              </div>
+              <button class="scene-apply-btn" id="btn-scene-vc-call">ボイチェン通話モードを一発起動</button>
+              <div class="scene-guide">
+                <div class="scene-guide-title">LINE / Discord 側の設定（初回のみ）</div>
+                <ul>
+                  <li>マイク → <strong>CABLE Output (VB-Audio Virtual Cable)</strong></li>
+                  <li>スピーカー → <strong>Voice (Yamaha ZG01)</strong></li>
+                </ul>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -197,6 +408,156 @@
 
       <!-- TAB 2: PLAYBACK / MONITOR DSP (Windows Audio Out) -->
       <section class="view" id="view-playback">
+        <!-- Playback Engine Switcher: ZG01 Hardware DSP vs GPU Mastering 31-Band Linear-Phase FIR -->
+        <div class="panel vfx-engine-bar" style="margin-bottom:10px">
+          <div class="vfx-engine-left">
+            <span class="vfx-engine-title">再生音 EQ エンジン</span>
+            <div class="seg-switch" id="pb-engine-switch">
+              <button class="seg-btn active" data-pb-engine="zg">ZG01 内蔵 DSP（14-Band · 0ms）</button>
+              <button class="seg-btn" data-pb-engine="gpu">GPU マスタリング EQ（31-Band Linear-Phase FIR）</button>
+            </div>
+          </div>
+          <div class="vfx-engine-right">
+            <label class="inline-switch" title="START 時に自動で Windows の既定出力を CABLE Input に切替、STOP/終了時に元の スピーカー (Yamaha ZG01) へ戻します">
+              <input type="checkbox" id="chk-pb-gpu-autoroute" checked />
+              <span>Windows 出力を自動切替＆復元</span>
+            </label>
+            <label class="inline-switch" title="GPU マスタリング EQ 使用時に ZG01 本体の Monitor EQ / Game EQ を自動でバイパス OFF にします">
+              <input type="checkbox" id="chk-pb-gpu-autobypass" checked />
+              <span>ZG01 内蔵 EQ を自動バイパス</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- GPU Mastering 31-Band Linear-Phase FIR Panel -->
+        <div class="panel gpu-eq-panel hidden" id="gpu-eq-panel">
+          <div class="panel-header">
+            <h2>GPU マスタリング 31-BAND EQ <span class="badge" id="gpu-eq-webgpu-badge">WebGPU チェック中...</span></h2>
+            <div class="panel-controls">
+              <button class="btn-mini btn-help-q-mini" data-help-tab="playback" title="再生音 GPU マスタリング EQ の IN/OUT 設定ガイド">? 配線ガイド</button>
+              <div class="seg-switch" id="gpu-eq-phase-switch" title="Linear-Phase FIR: 位相ズレ完全ゼロ (約10.6ms) / Min-Phase: FPS向け極限低遅延">
+                <button class="seg-btn active" data-eq-phase="linear-fir">Linear-Phase FIR（位相ズレ0）</button>
+                <button class="seg-btn" data-eq-phase="min-phase">Min-Phase（極限低遅延）</button>
+              </div>
+              <button class="btn-mini" id="btn-gpu-eq-bypass">Bypass: OFF</button>
+              <button class="btn-mini" id="btn-gpu-eq-flat">Flat (0 dB)</button>
+              <button class="btn-action btn-primary btn-ignition" id="btn-gpu-eq-toggle">マスタリング EQ START</button>
+            </div>
+          </div>
+
+          <!-- Audio Routing Row -->
+          <div class="soft-vc-io-grid" style="margin-bottom:10px">
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">入力（Windows 再生音: CABLE Output 推奨）</span></div>
+              <select class="mini-select" id="gpu-eq-in-sel"></select>
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">出力先（スピーカー / ヘッドホン: Yamaha ZG01）</span></div>
+              <select class="mini-select" id="gpu-eq-out-sel"></select>
+            </div>
+            <div class="param-row" style="grid-column: span 1">
+              <div class="param-row-head"><span class="param-label">ステータス</span></div>
+              <div class="mono-val" id="gpu-eq-status-txt" style="text-align:left;color:var(--muted)">停止中</div>
+            </div>
+            <div class="param-row" style="justify-content:flex-end">
+              <button class="btn-mini" id="btn-gpu-eq-rescan">デバイス再取得</button>
+            </div>
+          </div>
+
+          <!-- Mastering Presets (8 Audiophile & Pro Presets) -->
+          <div class="vfx-variant-grid" id="gpu-eq-presets" style="margin-bottom:10px"></div>
+
+          <!-- HPF / LPF Filter Bar + A/B Compare + Live Stereo / Limiter GR Meters -->
+          <div class="gpu-eq-filter-bar">
+            <div class="gpu-flt-group">
+              <label class="inline-switch"><input type="checkbox" id="gpueq-hpf-on" /><span>HPF</span></label>
+              <input type="range" class="h-slider gpu-flt-slider" id="gpueq-hpf-freq" min="20" max="300" step="1" value="35" />
+              <span class="mono-val gpu-flt-val" id="gpueq-hpf-val">35 Hz</span>
+            </div>
+            <div class="gpu-flt-group">
+              <label class="inline-switch"><input type="checkbox" id="gpueq-lpf-on" /><span>LPF</span></label>
+              <input type="range" class="h-slider gpu-flt-slider" id="gpueq-lpf-freq" min="4000" max="20000" step="100" value="18000" />
+              <span class="mono-val gpu-flt-val" id="gpueq-lpf-val">18.0 kHz</span>
+            </div>
+            <div class="seg-switch" id="gpueq-slope-switch" title="HPF / LPF のカット傾斜（スロープ）">
+              <button class="seg-btn" data-eq-slope="12">12dB</button>
+              <button class="seg-btn active" data-eq-slope="24">24dB</button>
+              <button class="seg-btn" data-eq-slope="48">48dB</button>
+            </div>
+            <div class="gpu-ab-group">
+              <div class="seg-switch" id="gpueq-ab-switch" title="A / B 2つの設定を1クリックで瞬時比較">
+                <button class="seg-btn active" data-eq-ab="A">A</button>
+                <button class="seg-btn" data-eq-ab="B">B</button>
+              </div>
+              <button class="btn-mini" id="btn-gpueq-copy-a2b" title="スロット A の設定をスロット B にコピー">A→B</button>
+              <button class="btn-mini" id="btn-gpueq-copy-b2a" title="スロット B の設定をスロット A にコピー">B→A</button>
+            </div>
+            <div class="gpu-live-meters">
+              <div class="gpu-m-row"><span>L</span><div class="h-meter" style="width:58px"><div class="h-meter-fill" id="gpueq-meter-l"></div></div></div>
+              <div class="gpu-m-row"><span>R</span><div class="h-meter" style="width:58px"><div class="h-meter-fill" id="gpueq-meter-r"></div></div></div>
+              <div class="gpu-m-row"><span style="color:var(--amber)">GR</span><span class="mono-val" id="gpueq-meter-gr" style="min-width:44px">0.0dB</span></div>
+            </div>
+          </div>
+
+          <!-- Interactive 31-Band Drag-to-Draw Canvas + Live 2048-pt FFT + HPF/LPF Curve -->
+          <div class="gpu-eq-canvas-wrap">
+            <canvas id="gpu-eq-canvas"></canvas>
+          </div>
+          <div class="gpu-eq-canvas-hint">
+            グラフ上をドラッグして <strong>31バンド (20Hz〜20kHz)</strong> を一気になぞり描きできます（ダブルクリックで 0.0 dB リセット ／ 点線＝HPF/LPF 合成カーブ）
+          </div>
+
+          <!-- Audiophile Mastering FX Controls (8 Real-Time Parameters) -->
+          <div class="gpu-eq-fx-grid">
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">M/S Stereo Width（音場拡張）</span><span class="param-val" id="gpueq-val-width">100%</span></div>
+              <input type="range" class="h-slider" id="gpueq-sl-width" min="0" max="200" step="2" value="100" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">Headphone Crossfeed（自然定位）</span><span class="param-val" id="gpueq-val-crossfeed">0%</span></div>
+              <input type="range" class="h-slider" id="gpueq-sl-crossfeed" min="0" max="100" step="2" value="0" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">Transient Clarity（粒立ち・解像感）</span><span class="param-val" id="gpueq-val-transient">0%</span></div>
+              <input type="range" class="h-slider" id="gpueq-sl-transient" min="0" max="100" step="2" value="0" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">Analog Warmth（真空管の艶）</span><span class="param-val" id="gpueq-val-warmth">0%</span></div>
+              <input type="range" class="h-slider" id="gpueq-sl-warmth" min="0" max="100" step="2" value="0" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">Sub-Bass Harmonic（重低音倍音）</span><span class="param-val" id="gpueq-val-sub">0%</span></div>
+              <input type="range" class="h-slider" id="gpueq-sl-sub" min="0" max="100" step="2" value="0" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">Air Sheen（高域の抜け・艶）</span><span class="param-val" id="gpueq-val-air">0%</span></div>
+              <input type="range" class="h-slider" id="gpueq-sl-air" min="0" max="100" step="2" value="0" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">Mastering Glue（まとまり・音圧）</span><span class="param-val" id="gpueq-val-glue">0%</span></div>
+              <input type="range" class="h-slider" id="gpueq-sl-glue" min="0" max="100" step="2" value="0" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">Output Gain（+リミッター内蔵）</span><span class="param-val" id="gpueq-val-gain">1.00x</span></div>
+              <input type="range" class="h-slider" id="gpueq-sl-gain" min="20" max="180" step="5" value="100" />
+            </div>
+            <div class="param-row" style="grid-column: span 2">
+              <div class="param-row-head"><span class="param-label">L Ch Boost（左チャンネル音量・Wクリックで 0dB）</span><span class="param-val" id="gpueq-val-gainl">1.00x (0.0 dB)</span></div>
+              <input type="range" class="h-slider" id="gpueq-sl-gainl" min="0" max="300" step="5" value="100" />
+            </div>
+            <div class="param-row" style="grid-column: span 2">
+              <div class="param-row-head"><span class="param-label">R Ch Boost（右チャンネル音量・Wクリックで 0dB）</span><span class="param-val" id="gpueq-val-gainr">1.00x (0.0 dB)</span></div>
+              <input type="range" class="h-slider" id="gpueq-sl-gainr" min="0" max="300" step="5" value="100" />
+            </div>
+          </div>
+
+          <p class="vfx-hint" style="margin-top:8px">
+            <strong>使い方：</strong>Windows の既定の再生デバイスを <strong>CABLE Input (VB-Audio Virtual Cable)</strong> に切り替えて <strong>マスタリング EQ START</strong> を押すと、YouTube・Amazon Music・ゲームすべての音に 31-Band Linear-Phase FIR がかかり、<strong>スピーカー (Yamaha ZG01)</strong> から出力されます。
+          </p>
+        </div>
+
+        <!-- Existing ZG01 Built-in Playback DSP Container -->
+        <div id="zg-pb-dsp-container">
         <div class="dsp-top-bar">
           <div class="signal-chain">
             <span class="chain-node">WINDOWS AUDIO (GAME)</span>
@@ -296,6 +657,7 @@
           <div class="panel" id="card-binaural-game"></div>
           <div class="panel" id="card-game-deesser"></div>
         </div>
+        </div>
       </section>
 
       <!-- TAB 3: MIC DSP STUDIO -->
@@ -363,21 +725,112 @@
       <!-- TAB 4: VOICE FX -->
       <section class="view" id="view-fx">
         <div class="fx-layout">
-          <!-- Engine Switcher: ZG01 Built-in DSP vs GPU AI Voice Changer (RTX 5070 / VCClient) -->
+          <!-- Engine Switcher: ZG01 Built-in DSP vs Built-in Soft VC vs External GPU AI (VCClient) -->
           <div class="panel vfx-engine-bar">
             <div class="vfx-engine-left">
               <span class="vfx-engine-title">ボイチェン処理エンジン</span>
               <div class="seg-switch" id="vfx-engine-switch">
                 <button class="seg-btn active" data-vfx-engine="dsp">ZG01 内蔵 DSP（ゼロ遅延）</button>
-                <button class="seg-btn" data-vfx-engine="gpu">GPU AI ボイチェン（RTX / VCClient 連携）</button>
+                <button class="seg-btn" data-vfx-engine="soft">内蔵ソフトボイチェン（単体完結）</button>
+                <button class="seg-btn" data-vfx-engine="gpu">外部 GPU AI（VCClient）</button>
               </div>
             </div>
             <div class="vfx-engine-right">
-              <label class="inline-switch" title="GPU モード切替時に ZG01 本体の内蔵 Voice FX を自動でバイパス OFF にします（Gate/Comp/EQ は維持）">
+              <button class="btn-mini btn-help-q-mini" data-help-tab="voicefx" title="Voice FX / ボイチェンの IN/OUT 設定ガイド">? IN/OUT ガイド</button>
+              <label class="inline-switch" title="ソフト / GPU モード切替時に ZG01 本体の内蔵 Voice FX を自動でバイパス OFF にします（Gate/Comp/EQ は維持）">
                 <input type="checkbox" id="chk-gpu-autobypass" checked />
-                <span>GPU モード時は内蔵 Voice FX を自動バイパス</span>
+                <span>ソフト / GPU 時は内蔵 Voice FX を自動バイパス</span>
               </label>
             </div>
+          </div>
+
+          <!-- Voice Check Recorder Bar (Works for ZG01 DSP / Built-in Soft VC / GPU AI) -->
+          <div class="panel vfx-rec-bar" id="vfx-rec-bar">
+            <div class="vfx-rec-left">
+              <span class="vfx-rec-title">ボイスチェック録音</span>
+              <span class="vfx-rec-src-badge" id="vfx-rec-src-badge">録音元: 自動</span>
+              <button class="btn-mini btn-rec" id="btn-vfx-rec-toggle">● 録音 START</button>
+              <span class="mono-val" id="vfx-rec-time" style="min-width:52px;text-align:center">00:00</span>
+              <div class="h-meter" style="width:84px"><div class="h-meter-fill" id="vfx-rec-meter"></div></div>
+            </div>
+            <div class="vfx-rec-right">
+              <button class="btn-mini btn-primary" id="btn-vfx-rec-play" disabled>▶ 再生</button>
+              <label class="inline-switch"><input type="checkbox" id="chk-vfx-rec-loop" /><span>ループ</span></label>
+              <button class="btn-mini" id="btn-vfx-rec-save" disabled>WAV 保存</button>
+            </div>
+          </div>
+
+          <!-- Built-in Ultra-Low-Latency Soft Voice Changer Panel (No External Software Required!) -->
+          <div class="panel soft-vc-panel hidden" id="soft-vc-panel">
+            <div class="panel-header">
+              <h2>内蔵ソフトボイチェン <span class="badge" id="soft-vc-status-badge">停止中（プリセット選択で自動START）</span></h2>
+              <div class="panel-controls">
+                <div class="mini-meter-wrap" style="min-width:140px">
+                  <span>OUT</span>
+                  <div class="h-meter" style="width:90px"><div class="h-meter-fill" id="soft-vc-meter-bar"></div></div>
+                </div>
+                <label class="inline-switch" title="変換後の声を自分のヘッドホンで確認します（スピーカー時はハウリングするため OFF 推奨）">
+                  <input type="checkbox" id="soft-vc-monitor-chk" />
+                  <span>自分でも聴く（HP用）</span>
+                </label>
+                <button class="btn-mini" id="btn-soft-vc-test" title="3秒録音してマイクを切り、スピーカーで安全に変換テスト再生（ハウリングゼロ）">3秒録音テスト</button>
+                <button class="btn-action btn-primary btn-ignition" id="btn-soft-vc-toggle">ソフトボイチェン START</button>
+              </div>
+            </div>
+
+            <!-- Audio Device Routing Row -->
+            <div class="soft-vc-io-grid">
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">入力マイク（ZG01 推奨）</span></div>
+                <select class="mini-select" id="soft-vc-in-sel"></select>
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">出力先（LINE 用: CABLE Input 推奨）</span></div>
+                <select class="mini-select" id="soft-vc-out-sel"></select>
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">モニター出力（自分の耳用）</span></div>
+                <select class="mini-select" id="soft-vc-mon-sel"></select>
+              </div>
+              <div class="param-row" style="justify-content:flex-end">
+                <button class="btn-mini" id="btn-soft-vc-rescan-dev">デバイス再取得</button>
+              </div>
+            </div>
+
+            <!-- Character Presets -->
+            <div class="preset-section-title" style="margin:10px 0 6px">ワンクリック声質プリセット（クリックで即切替）</div>
+            <div class="vfx-variant-grid" id="soft-vc-preset-grid"></div>
+
+            <!-- Real-time Fine Tuning Sliders -->
+            <div class="soft-vc-sliders-grid">
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">Pitch（音程・半音）</span><span class="param-val" id="soft-val-pitch">+6.5 st</span></div>
+                <input type="range" class="h-slider" id="soft-sl-pitch" min="-120" max="120" step="5" value="65" />
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">Formant（声道・声質）</span><span class="param-val" id="soft-val-formant">+0.55</span></div>
+                <input type="range" class="h-slider" id="soft-sl-formant" min="-100" max="100" step="5" value="55" />
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">Breath（息・ウィスパー感）</span><span class="param-val" id="soft-val-breath">22%</span></div>
+                <input type="range" class="h-slider" id="soft-sl-breath" min="0" max="100" step="2" value="22" />
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">Warmth（艶・チューブ暖かみ）</span><span class="param-val" id="soft-val-warmth">12%</span></div>
+                <input type="range" class="h-slider" id="soft-sl-warmth" min="0" max="100" step="2" value="12" />
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">Room Reverb（自然な空間）</span><span class="param-val" id="soft-val-reverb">14%</span></div>
+                <input type="range" class="h-slider" id="soft-sl-reverb" min="0" max="80" step="2" value="14" />
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">Output Gain（出力ブースト）</span><span class="param-val" id="soft-val-gain">2.80x</span></div>
+                <input type="range" class="h-slider" id="soft-sl-gain" min="50" max="500" step="10" value="280" />
+              </div>
+            </div>
+            <p class="vfx-hint" style="margin-top:8px">
+              外部ソフト不要・起動一発で動作します。LINE 通話で使う場合は、出力先を <strong>CABLE Input</strong>、LINE 側のマイクを <strong>CABLE Output</strong> に設定してください（自分の耳だけでテストしたい場合は出力先を <strong>スピーカー (Yamaha ZG01)</strong> にするだけで OK）。
+            </p>
           </div>
 
           <!-- GPU AI Voice Changer Panel (Hidden in DSP mode) -->
@@ -411,7 +864,7 @@
 
             <!-- Server URL & Launcher Controls -->
             <div class="gpu-server-bar">
-              <input type="text" class="gpu-url-input" id="gpu-vc-url" value="http://127.0.0.1:18888" placeholder="http://127.0.0.1:18888" />
+              <input type="text" class="gpu-url-input" id="gpu-vc-url" value="http://127.0.0.1:18000" placeholder="http://127.0.0.1:18000" />
               <button class="btn-mini" id="btn-gpu-vc-pick-exe" title="w-okada VCClient の start_http.bat / MMVCServerSIO.exe を登録">実行ファイル指定...</button>
               <button class="btn-mini btn-primary" id="btn-gpu-vc-launch">AIサーバー起動</button>
               <button class="btn-mini" id="btn-gpu-vc-stop">停止</button>
@@ -767,9 +1220,208 @@
         <canvas id="mini-spectrum-canvas"></canvas>
       </div>
       <div class="spec-foot-right">
+        <button class="btn-mini btn-primary" id="btn-song-id-open" title="PCで再生中の曲やマイクの曲を聴き取って曲名＆Amazon Musicリンクを表示">♪ 曲を探す</button>
         <button class="btn-mini btn-fft btn-ico" id="btn-fft-footer"><span class="ico" data-ico="activity"></span><span>FFT: ON</span></button>
       </div>
     </footer>
+
+    <!-- Shazam-style Song Recognition Modal -->
+    <div class="song-modal-backdrop hidden" id="song-id-modal">
+      <div class="song-modal-card">
+        <div class="song-modal-head">
+          <div class="song-modal-title">
+            <span class="song-modal-icon">♪</span>
+            <div>
+              <h3>再生中の曲を探す <span class="badge">SHAZAM ENGINE</span></h3>
+              <div class="song-modal-sub">PC 再生音（YouTube・ゲーム・配信等）やマイクから約 6 秒聴き取って曲名と Amazon Music リンクを表示します</div>
+            </div>
+          </div>
+          <button class="btn-mini" id="btn-song-id-close">✕</button>
+        </div>
+
+        <div class="song-modal-controls">
+          <div class="seg-switch" id="song-src-switch">
+            <button class="seg-btn active" data-song-src="loopback">PC 再生音（おすすめ）</button>
+            <button class="seg-btn" data-song-src="mic">マイク入力（部屋の音）</button>
+          </div>
+          <button class="btn-action btn-primary song-listen-btn" id="btn-song-listen">♪ いま流れている曲を探す（6秒）</button>
+        </div>
+
+        <div class="song-progress-wrap hidden" id="song-progress-wrap">
+          <div class="song-progress-head">
+            <span id="song-progress-text">聴き取り中...</span>
+            <span class="mono-val" id="song-progress-pct">0%</span>
+          </div>
+          <div class="song-progress-track"><div class="song-progress-fill" id="song-progress-fill"></div></div>
+        </div>
+
+        <!-- Recognized Result Card -->
+        <div class="song-result-card hidden" id="song-result-card">
+          <img class="song-cover" id="song-res-cover" src="" alt="" />
+          <div class="song-result-info">
+            <div class="song-res-title" id="song-res-title">-</div>
+            <div class="song-res-artist" id="song-res-artist">-</div>
+            <div class="song-res-meta" id="song-res-meta"></div>
+            <div class="song-res-actions">
+              <button class="btn-action btn-amazon-music" id="btn-song-amazon">▶ Amazon Music で開く</button>
+              <button class="btn-mini" id="btn-song-youtube">YouTube</button>
+              <button class="btn-mini" id="btn-song-shazam">Shazam</button>
+              <button class="btn-mini" id="btn-song-copy">曲名コピー</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- History -->
+        <div class="song-history-section">
+          <div class="song-history-head">
+            <span class="preset-section-title" style="margin:0">最近見つけた曲（履歴）</span>
+            <button class="btn-mini" id="btn-song-clear-history">履歴クリア</button>
+          </div>
+          <div class="song-history-list" id="song-history-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Audio IN/OUT & Device Routing Quick Help Modal (? Button) -->
+    <div class="song-modal-backdrop hidden" id="help-guide-modal">
+      <div class="song-modal-card help-modal-card">
+        <div class="song-modal-head">
+          <div class="song-modal-title">
+            <span class="song-modal-icon" style="background:linear-gradient(135deg,#f59e0b,#ea580c)">?</span>
+            <div>
+              <h3>IN / OUT 配線 ＆ デバイス解説ガイド</h3>
+              <div class="song-modal-sub">迷ったときにすぐ確認できる早見表（再生音 EQ / Voice FX / LINE・Discord）</div>
+            </div>
+          </div>
+          <button class="btn-mini" id="btn-help-close">✕</button>
+        </div>
+
+        <div class="seg-switch" id="help-tab-switch">
+          <button class="seg-btn active" data-help-pane="playback">再生音 EQ</button>
+          <button class="seg-btn" data-help-pane="voicefx">Voice FX / ボイチェン</button>
+          <button class="seg-btn" data-help-pane="devices">デバイス名辞典</button>
+          <button class="seg-btn" data-help-pane="apps">LINE / Discord</button>
+        </div>
+
+        <!-- Pane 1: Playback EQ -->
+        <div class="help-pane" data-help-content="playback">
+          <div class="help-box">
+            <h4>① ZG01 内蔵 DSP（14-Band · 0ms・普段使い）</h4>
+            <div class="help-flow">Windows 出力：<strong>スピーカー (Yamaha ZG01)</strong> → ZG01 本体 EQ → 耳</div>
+            <p>一番ラク。アプリを閉じてもそのまま音が出ます。</p>
+          </div>
+          <div class="help-box help-box-accent">
+            <h4>② GPU マスタリング EQ（31-Band Linear-Phase FIR）</h4>
+            <div class="help-flow">Windows 出力：<strong>CABLE Input</strong> → 仮想ケーブル → アプリ入力：<strong>CABLE Output</strong> → 31-Band EQ → アプリ出力：<strong>スピーカー (Yamaha ZG01)</strong></div>
+            <ul>
+              <li><strong>超重要：</strong>出力先は <code>Default -</code> や <code>Communications -</code> が<strong>付いていない</strong> <code>スピーカー (Yamaha ZG01)</code> を選ぶ！</li>
+              <li><strong>Bypass: OFF</strong> ＆ <strong>マスタリング EQ START</strong>（赤表示）になっていること。</li>
+              <li>アプリを閉じるときは Windows 出力を <strong>スピーカー (Yamaha ZG01)</strong> に戻す。</li>
+            </ul>
+          </div>
+          <div class="help-box">
+            <h4>③ A / B 瞬時比較 ＆ A→B / B→A コピーの使い方</h4>
+            <ul>
+              <li><strong>A / B ボタン</strong>：2パターンの EQ・HPF/LPF・高音質 FX・L/R ブースト設定を記憶して、曲を流しながら 1 クリックで瞬時に聴き比べできます。</li>
+              <li><strong>A→B</strong>：スロット A の設定をスロット B にコピーします（A で作った音をベースに B で微調整したいときに便利）。</li>
+              <li><strong>B→A</strong>：スロット B の設定をスロット A にコピーします（B の方が気に入ったので A にも反映したいときに便利）。</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Pane 2: Voice FX -->
+        <div class="help-pane hidden" data-help-content="voicefx">
+          <div class="help-box">
+            <h4>① ZG01 内蔵 DSP（ゼロ遅延・一番ラク）</h4>
+            <div class="help-flow">ZG01 マイク → ZG01 本体ボイチェン → LINE / Discord マイク：<strong>Voice (Yamaha ZG01)</strong></div>
+            <p>遅延 0 秒。アプリを閉じても普段通り通話できます。</p>
+          </div>
+          <div class="help-box help-box-accent">
+            <h4>② 内蔵ソフトボイチェン（単体完結・息感＆艶あり）</h4>
+            <div class="help-flow">アプリ入力：<strong>Voice (Yamaha ZG01)</strong> → アプリ出力：<strong>CABLE Input</strong> → LINE / Discord マイク：<strong>CABLE Output</strong></div>
+            <ul>
+              <li><code>CABLE In 16ch</code> ではなく <strong><code>CABLE Input</code></strong> を選ぶ！</li>
+              <li>プリセット（福山風など）を押すと自動 START します。</li>
+              <li><code>自分でも聴く（HP用）</code> はヘッドホン装着時のみ ON（スピーカー時はハウリング防止で OFF）。</li>
+            </ul>
+          </div>
+          <div class="help-box">
+            <h4>③ 外部 GPU AI（VCClient / RTX 5070）</h4>
+            <div class="help-flow">VCClient 入力：<strong>Voice (Yamaha ZG01)</strong> → VCClient 出力：<strong>CABLE Input</strong> → LINE マイク：<strong>CABLE Output</strong></div>
+            <p>URL は <code>http://127.0.0.1:18000</code>（v2）。使わないときは停止して VRAM を解放。</p>
+          </div>
+        </div>
+
+        <!-- Pane 3: Device Dictionary -->
+        <div class="help-pane hidden" data-help-content="devices">
+          <div class="help-warn">
+            <strong>鉄則：</strong>頭に <code>Default -</code> や <code>Communications -</code> が付いている項目は Windows 既定を追従するショートカットです。アプリ内では必ず<strong>頭に何も付いていない実体</strong>を選んでください！
+          </div>
+          <table class="help-table">
+            <thead><tr><th>デバイス名</th><th>種類</th><th>役割</th></tr></thead>
+            <tbody>
+              <tr><td><strong>スピーカー (Yamaha ZG01)</strong></td><td>出力</td><td>PC・YouTube・ゲームのメイン出力（<code>GAME</code> ツマミ側）</td></tr>
+              <tr><td><strong>Voice (Yamaha ZG01)</strong></td><td>出力</td><td>通話相手の声専用出力（<code>VOICE CHAT</code> ツマミ側）</td></tr>
+              <tr><td><strong>Voice (Yamaha ZG01)</strong></td><td>入力</td><td>ZG01 のマイク音だけ（通話の基本）</td></tr>
+              <tr><td><strong>Streaming (Yamaha ZG01)</strong></td><td>入力</td><td>マイク＋ゲーム音＋通話音の全部入り（OBS 配信用。通話に使うとループする）</td></tr>
+              <tr><td><strong>CABLE Input</strong></td><td>出力</td><td>仮想ケーブルの<strong>入口</strong>。流した音が入力側の <code>CABLE Output</code> にワープする</td></tr>
+              <tr><td><strong>CABLE Output</strong></td><td>入力</td><td>仮想ケーブルの<strong>出口</strong>。<code>CABLE Input</code> に流した音がここから出る</td></tr>
+              <tr><td><strong>CABLE In 16ch</strong></td><td>出力</td><td>特殊な 16ch 用。<strong>普段は使わない（無視）</strong></td></tr>
+              <tr><td><strong>マイク (NVIDIA Broadcast)</strong></td><td>入力</td><td>RTX GPU の AI でファン音・サー音を消した超クリアなマイク</td></tr>
+              <tr><td><strong>Speakers (NVIDIA Broadcast)</strong></td><td>出力</td><td>相手の声の雑音を AI で消してから鳴らす仮想スピーカー</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pane 4: LINE / Discord -->
+        <div class="help-pane hidden" data-help-content="apps">
+          <div class="help-box">
+            <h4>Windows 普段使いの基本設定</h4>
+            <ul>
+              <li>既定のデバイス（出力）：<strong>スピーカー (Yamaha ZG01)</strong></li>
+              <li>既定の通信デバイス（出力）：<strong>Voice (Yamaha ZG01)</strong></li>
+              <li>既定のマイク（入力）：<strong>Voice (Yamaha ZG01)</strong> または <strong>マイク (NVIDIA Broadcast)</strong></li>
+            </ul>
+          </div>
+          <div class="help-box help-box-accent">
+            <h4>LINE / Discord のおすすめ設定</h4>
+            <ul>
+              <li><strong>スピーカー出力</strong>：<strong>Voice (Yamaha ZG01)</strong>（<code>VOICE CHAT</code> ツマミで相手の声だけ調整できる！）</li>
+              <li><strong>マイク（通常・ZG01 内蔵ボイチェン時）</strong>：<strong>Voice (Yamaha ZG01)</strong> または <strong>マイク (NVIDIA Broadcast)</strong></li>
+              <li><strong>マイク（内蔵ソフトボイチェン・GPU AI 時）</strong>：<strong>CABLE Output (VB-Audio Virtual Cable)</strong></li>
+              <li><strong>ボイチェンを綺麗に届けるコツ</strong>：Discord 側の「エコー除去 / ノイズ抑制 / 自動ゲイン」を OFF にする。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manual & Auto Update Modal -->
+    <div class="modal-backdrop hidden" id="update-modal">
+      <div class="modal-card help-modal-card" style="max-width:560px">
+        <div class="modal-head">
+          <h3>アップデート管理（自動 / 手動）</h3>
+          <button class="btn-mini" id="btn-update-modal-close">✕ 閉じる</button>
+        </div>
+        <div class="help-box help-box-accent" style="margin-bottom:10px">
+          <h4>① オンライン確認（GitHub Releases）</h4>
+          <p id="upd-modal-status" style="margin:4px 0 8px">現在バージョンを確認中...</p>
+          <div class="ub-progress hidden" id="upd-modal-progress" style="width:100%;margin-bottom:8px">
+            <div class="ub-progress-fill" id="upd-modal-progress-fill"></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <button class="btn-action btn-primary" id="btn-upd-manual-check">今すぐ最新を手動確認</button>
+            <button class="btn-action hidden" id="btn-upd-modal-action">今すぐダウンロード＆更新</button>
+            <button class="btn-mini" id="btn-upd-open-releases">GitHub リリース一覧を開く</button>
+          </div>
+        </div>
+        <div class="help-box">
+          <h4>② ローカルファイルから手動アップデート (.exe)</h4>
+          <p style="margin:4px 0 8px">手元にあるインストーラ（例：<code>ZG01 Studio Controller Setup X.Y.Z.exe</code>）を選択して、Windows オーディオ設定・USB 接続を安全に復帰した上で上書き更新します。</p>
+          <button class="btn-action" id="btn-upd-manual-exe">インストーラ (.exe) を選んで手動更新...</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Toast notification -->
     <div class="toast hidden" id="toast"></div>
@@ -782,7 +1434,11 @@
   <script src="audio-analyzer.js"></script>
   <script src="sampler-engine.js"></script>
   <script src="hum-synth.js"></script>
+  <script src="soft-vc-engine.js"></script>
+  <script src="gpu-mastering-engine.js"></script>
   <script src="zg01-hardware-view.js"></script>
+  <script src="cyber-controls.js"></script>
+  <script src="cyber-core-viz.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

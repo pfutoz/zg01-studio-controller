@@ -12,7 +12,7 @@ const https = require('https');
 const { execFile, spawn } = require('child_process');
 
 const DEFAULT_CONFIG = {
-  serverUrl: 'http://127.0.0.1:18888',
+  serverUrl: 'http://127.0.0.1:18000',
   executablePath: '',
   autoBypassZgDsp: true,
 };
@@ -22,6 +22,9 @@ class GpuVcBridge {
     this.configPath = path.join(userDataDir, 'gpu-vc-config.json');
     this.config = this._loadConfig();
     this.serverProc = null;
+    this.apiVersion = 'v2'; // 'v2' (port 18000) or 'v1' (port 18888)
+    this.v2ConfigCache = null;
+    this.v2SlotsCache = [];
   }
 
   _loadConfig() {
@@ -199,11 +202,53 @@ class GpuVcBridge {
     });
   }
 
-  /** VCClient GET /info から現在の GPU・モデル一覧・パラメータを取得 */
+  /** VCClient (v2 / v1 両対応) から現在の GPU・モデル一覧・パラメータを取得 */
   async getInfo() {
+    // 1. まず VCClient v2 API (/api/configuration-manager/configuration & /api/slot-manager/slots) を試行
+    try {
+      const [cfg, slotsRaw] = await Promise.all([
+        this._request('GET', '/api/configuration-manager/configuration'),
+        this._request('GET', '/api/slot-manager/slots'),
+      ]);
+      if (cfg && typeof cfg === 'object' && 'current_slot_index' in cfg) {
+        this.apiVersion = 'v2';
+        this.v2ConfigCache = cfg;
+        const arr = Array.isArray(slotsRaw) ? slotsRaw : [];
+        this.v2SlotsCache = arr;
+        const activeSlots = arr
+          .filter((s) => s && (s.name || s.model_file || s.voice_changer_type))
+          .map((s) => ({
+            slotIndex: s.slot_index ?? 0,
+            name: s.name || s.model_file || `Slot ${s.slot_index}`,
+            voiceChangerType: s.inferencer_type || s.voice_changer_type || 'AI',
+            pitchShift: s.pitch_shift ?? 0,
+            chunkSec: s.chunk_sec ?? 0.5,
+          }));
+        const curSlot = arr.find((s) => s && s.slot_index === cfg.current_slot_index) || arr[0] || {};
+        return {
+          ok: true,
+          online: true,
+          apiVersion: 'v2',
+          info: {
+            voiceChangerType: curSlot.inferencer_type || curSlot.voice_changer_type || 'VCClient v2',
+            modelSlotIndex: cfg.current_slot_index ?? 0,
+            passThrough: Boolean(cfg.pass_through),
+            tran: curSlot.pitch_shift ?? 0,
+            formantShift: curSlot.formant_shift ?? 0,
+            serverReadChunkSize: Math.round((curSlot.chunk_sec ?? 0.25) * 512),
+            outputAudioGain: cfg.audio_output_device_gain ?? 1.0,
+          },
+          slots: activeSlots,
+        };
+      }
+    } catch (_) {
+      // fall through to v1
+    }
+
+    // 2. VCClient v1 API (GET /info) へフォールバック
     try {
       const info = await this._request('GET', '/info');
-      // modelSlots は配列またはオブジェクト形式のどちらでも正規化して返す
+      this.apiVersion = 'v1';
       const rawSlots = info.modelSlots || [];
       const slotsList = Array.isArray(rawSlots)
         ? rawSlots.map((s, idx) => ({ ...(s || {}), slotIndex: s?.slotIndex ?? idx }))
@@ -213,6 +258,7 @@ class GpuVcBridge {
       return {
         ok: true,
         online: true,
+        apiVersion: 'v1',
         info,
         slots: activeSlots,
       };
@@ -225,9 +271,48 @@ class GpuVcBridge {
     }
   }
 
-  /** VCClient POST /update_settings でパラメータをリアルタイム変更 */
+  /** VCClient (v2 / v1 両対応) でパラメータをリアルタイム変更 */
   async updateSetting(key, val) {
-    // VCClient FastAPI は multipart/form-data (key, val) を標準で受け付ける
+    if (this.apiVersion === 'v2') {
+      try {
+        if (!this.v2ConfigCache) {
+          await this.getInfo();
+        }
+        // Configuration 系 (スロット切替 / パススルー / 出力ゲイン)
+        if (key === 'modelSlotIndex' || key === 'passThrough' || key === 'outputAudioGain') {
+          const nextCfg = { ...(this.v2ConfigCache || {}) };
+          if (key === 'modelSlotIndex') nextCfg.current_slot_index = Number(val);
+          if (key === 'passThrough') nextCfg.pass_through = Boolean(val);
+          if (key === 'outputAudioGain') nextCfg.audio_output_device_gain = Number(val);
+          const buf = Buffer.from(JSON.stringify(nextCfg), 'utf8');
+          const data = await this._request('PUT', '/api/configuration-manager/configuration', buf, {
+            'Content-Type': 'application/json',
+          });
+          this.v2ConfigCache = nextCfg;
+          return { ok: true, data };
+        }
+        // Slot 系 (ピッチ / フォルマント / チャンク)
+        if (key === 'tran' || key === 'formantShift' || key === 'serverReadChunkSize') {
+          const curIdx = this.v2ConfigCache?.current_slot_index ?? 0;
+          const slotObj = this.v2SlotsCache.find((s) => s && s.slot_index === curIdx);
+          if (!slotObj) return { ok: false, error: '選択中スロットが見つかりません' };
+          const nextSlot = { ...slotObj };
+          if (key === 'tran') nextSlot.pitch_shift = Number(val);
+          if (key === 'formantShift') nextSlot.formant_shift = Number(val);
+          if (key === 'serverReadChunkSize') nextSlot.chunk_sec = Number((Number(val) / 512).toFixed(2));
+          const buf = Buffer.from(JSON.stringify(nextSlot), 'utf8');
+          const data = await this._request('PUT', `/api/slot-manager/slots/${curIdx}`, buf, {
+            'Content-Type': 'application/json',
+          });
+          Object.assign(slotObj, nextSlot);
+          return { ok: true, data };
+        }
+      } catch (e) {
+        return { ok: false, error: e.message };
+      }
+    }
+
+    // VCClient v1 FastAPI (POST /update_settings)
     const boundary = `----Zg01VcBoundary${Date.now()}`;
     const strVal = typeof val === 'object' ? JSON.stringify(val) : String(val);
     const multipart = Buffer.from(
@@ -247,7 +332,6 @@ class GpuVcBridge {
       );
       return { ok: true, data };
     } catch (firstErr) {
-      // 一部の互換サーバー（JSON のみ受付）向けに JSON フォールバック
       try {
         const jsonBuf = Buffer.from(JSON.stringify({ key, val }), 'utf8');
         const data = await this._request(

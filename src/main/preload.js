@@ -38,6 +38,33 @@ contextBridge.exposeInMainWorld('zg01', {
     pickExecutable: () => ipcRenderer.invoke('zg01:gpu-vc-pick-exe'),
   },
   openExternal: (url) => ipcRenderer.invoke('zg01:open-external', url),
+  openHelpManual: () => ipcRenderer.invoke('zg01:open-help-manual'),
+  // 自動アップデート（GitHub Releases）
+  updater: {
+    getState: () => ipcRenderer.invoke('zg01:updater-get-state'),
+    check: () => ipcRenderer.invoke('zg01:updater-check'),
+    download: () => ipcRenderer.invoke('zg01:updater-download'),
+    install: () => ipcRenderer.invoke('zg01:updater-install'),
+    installManualExe: () => ipcRenderer.invoke('zg01:updater-install-manual-exe'),
+    onState: (cb) => {
+      const fn = (_, data) => cb(data);
+      ipcRenderer.on('zg01:updater-state', fn);
+      return () => ipcRenderer.removeListener('zg01:updater-state', fn);
+    },
+  },
+  // Shazam 風 楽曲認識 & Amazon Music リンク
+  songId: {
+    recognize: (wavUint8) => ipcRenderer.invoke('zg01:song-recognize', wavUint8),
+    getHistory: () => ipcRenderer.invoke('zg01:song-history'),
+    clearHistory: () => ipcRenderer.invoke('zg01:song-clear-history'),
+  },
+  // Windows 既定オーディオ IN / OUT 切替
+  winAudio: {
+    list: () => ipcRenderer.invoke('zg01:win-audio-list'),
+    setDefault: (deviceId, setComm = false) => ipcRenderer.invoke('zg01:win-audio-set-default', { deviceId, setComm }),
+    gpuEqOn: () => ipcRenderer.invoke('zg01:win-audio-gpu-eq-on'),
+    gpuEqOff: () => ipcRenderer.invoke('zg01:win-audio-gpu-eq-off'),
+  },
   // 公式 Yamaha ZG Controller の起動有無チェック
   checkOfficialApp: () => ipcRenderer.invoke('zg01:check-official-app'),
   // プリセット管理（一覧・保存・削除・読込・.zgpreset インポート）

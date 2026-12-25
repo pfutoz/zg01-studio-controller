@@ -468,6 +468,33 @@
     ]);
   });
 
+  // 4. LINE / Discord ボイチェン通話（一発自動セット＆起動）
+  document.getElementById('btn-scene-vc-call')?.addEventListener('click', async () => {
+    await applyScenePreset('scene-card-vc-call', 'LINE / Discord ボイチェン通話', [
+      { address: 232, userValue: 0 }, // HP出力（ハウリング防止）
+      { address: 1, userValue: 0 },   // Mic Mute OFF
+      { address: 373, userValue: 0 }, // To PC Voice Mute OFF
+      { address: 2, userValue: 1 },   // Mic Gate ON
+      { address: 9, userValue: 1 },   // Mic Comp ON
+      { address: 33, userValue: 1 },  // Mic Limiter ON
+      { address: 44, userValue: 0 },  // ZG01 内蔵 Voice FX バイパス
+      { address: 47, userValue: 0 },
+      { address: 59, userValue: 0 },
+      { address: 66, userValue: 0 },
+      { address: 76, userValue: 0 },
+    ]);
+    // Voice FX タブ → 内蔵ソフトボイチェンへ切替＆選択声で自動 START
+    document.querySelector('#main-tabs .tab[data-tab="fx"]')?.click();
+    await setVfxEngineMode('soft');
+    const chosenId = document.getElementById('scene-vc-preset-picker')?.value || 'fukuyama-radio';
+    const targetBtn = document.querySelector(`#soft-vc-preset-grid .vfx-variant-btn[data-soft-preset="${chosenId}"]`);
+    if (targetBtn) {
+      targetBtn.click();
+    } else if (softVc && !softVc.running) {
+      btnSoftVcToggle?.click();
+    }
+  });
+
   // =========================================================================
   // TAB 1: MIXER & ROUTING
   // =========================================================================
@@ -1129,6 +1156,7 @@
       { address: 50, userValue: 64 + fmt },
       { address: 51, userValue: lvl },
       { address: 52, userValue: corr },
+      { address: 284, userValue: 45 }, // Harmony Out +4.5dB（変換時の音量低下を補償）
       { address: 59, userValue: radio ? 1 : 0 },
       { address: 66, userValue: wet > 0 ? 1 : 0 },
       { address: 67, userValue: Math.max(1, wet) },
@@ -1705,30 +1733,1291 @@
     }
   }
 
+  const softVcPanel = document.getElementById('soft-vc-panel');
+  const softVc = window.SoftVoiceChangerEngine ? new window.SoftVoiceChangerEngine() : null;
+  const softVcInSel = document.getElementById('soft-vc-in-sel');
+  const softVcOutSel = document.getElementById('soft-vc-out-sel');
+  const softVcMonSel = document.getElementById('soft-vc-mon-sel');
+  const btnSoftVcToggle = document.getElementById('btn-soft-vc-toggle');
+  const softVcMonChk = document.getElementById('soft-vc-monitor-chk');
+  const softVcMeterBar = document.getElementById('soft-vc-meter-bar');
+  const softVcPresetGrid = document.getElementById('soft-vc-preset-grid');
+
+  const softSliders = {
+    pitch: { el: document.getElementById('soft-sl-pitch'), val: document.getElementById('soft-val-pitch'), fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} st`, scale: 10 },
+    formant: { el: document.getElementById('soft-sl-formant'), val: document.getElementById('soft-val-formant'), fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)}`, scale: 100 },
+    breath: { el: document.getElementById('soft-sl-breath'), val: document.getElementById('soft-val-breath'), fmt: (v) => `${Math.round(v * 100)}%`, scale: 100 },
+    warmth: { el: document.getElementById('soft-sl-warmth'), val: document.getElementById('soft-val-warmth'), fmt: (v) => `${Math.round(v * 100)}%`, scale: 100 },
+    reverb: { el: document.getElementById('soft-sl-reverb'), val: document.getElementById('soft-val-reverb'), fmt: (v) => `${Math.round(v * 100)}%`, scale: 100 },
+    gain: { el: document.getElementById('soft-sl-gain'), val: document.getElementById('soft-val-gain'), fmt: (v) => `${v.toFixed(2)}x`, scale: 100 },
+  };
+
+  function syncSoftVcSlidersFromEngine() {
+    if (!softVc) return;
+    for (const [k, cfg] of Object.entries(softSliders)) {
+      if (!cfg.el || !cfg.val) continue;
+      const v = Number(softVc.params[k] ?? 0);
+      cfg.el.value = Math.round(v * cfg.scale);
+      cfg.val.textContent = cfg.fmt(v);
+    }
+  }
+
+  async function populateSoftVcDevices() {
+    if (!softVc || !softVcInSel) return;
+    const { inputs, outputs } = await softVc.listAudioDevices();
+    const fill = (sel, list, preferredRegex) => {
+      const realList = list.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications');
+      const targetList = realList.length > 0 ? realList : list;
+      const prev = sel.value;
+      sel.innerHTML = '';
+      targetList.forEach((d) => {
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.textContent = d.label || `${d.kind} (${d.deviceId.slice(0, 6)})`;
+        sel.appendChild(opt);
+      });
+      if (prev && targetList.some((d) => d.deviceId === prev)) {
+        sel.value = prev;
+      } else {
+        const match = targetList.find((d) => preferredRegex.test(d.label || ''));
+        if (match) sel.value = match.deviceId;
+      }
+    };
+    fill(softVcInSel, inputs, /^voice.*zg0/i);
+    if (!/voice.*zg0/i.test(softVcInSel.options[softVcInSel.selectedIndex]?.textContent || '')) {
+      const m2 = inputs.find((d) => /voice.*yamaha|voice.*zg/i.test(d.label || '') && !/streaming/i.test(d.label || ''));
+      if (m2) softVcInSel.value = m2.deviceId;
+    }
+    fill(softVcOutSel, outputs, /cable input/i);
+    if (!/cable input/i.test(softVcOutSel.options[softVcOutSel.selectedIndex]?.textContent || '')) {
+      const mOut = outputs.find((d) => /vb-audio/i.test(d.label || '') && !/16ch/i.test(d.label || ''));
+      if (mOut) softVcOutSel.value = mOut.deviceId;
+    }
+    fill(softVcMonSel, outputs, /スピーカー.*zg0|speakers.*zg0|yamaha zg/i);
+    softVc.setParams({
+      inputDeviceId: softVcInSel.value,
+      outputDeviceId: softVcOutSel.value,
+      monitorDeviceId: softVcMonSel.value,
+    });
+  }
+
+  if (softVc) {
+    softVc.onMeter = (pct) => {
+      if (softVcMeterBar) softVcMeterBar.style.width = `${pct}%`;
+    };
+
+    const softVcStatusBadge = document.getElementById('soft-vc-status-badge');
+    const updateSoftVcUiState = () => {
+      const running = Boolean(softVc && softVc.running && !softVc.testingLoop);
+      if (btnSoftVcToggle) {
+        btnSoftVcToggle.textContent = running ? 'ソフトボイチェン STOP' : 'ソフトボイチェン START';
+        btnSoftVcToggle.classList.toggle('btn-danger-toggle', running);
+        btnSoftVcToggle.classList.toggle('active', running);
+        btnSoftVcToggle.classList.toggle('btn-primary', !running);
+      }
+      if (softVcStatusBadge) {
+        if (softVc && softVc.testingLoop) {
+          softVcStatusBadge.textContent = '● 3秒テストループ再生中';
+          softVcStatusBadge.style.color = '#f59e0b';
+        } else if (running) {
+          const outName = softVcOutSel?.options[softVcOutSel.selectedIndex]?.textContent || '出力先';
+          softVcStatusBadge.textContent = `● 稼働中 → ${outName.split('(')[0].trim()}`;
+          softVcStatusBadge.style.color = '#34d399';
+        } else {
+          softVcStatusBadge.textContent = '停止中（プリセット選択で自動START）';
+          softVcStatusBadge.style.color = '';
+        }
+      }
+    };
+
+    async function ensureSoftVcStarted() {
+      if (!softVc || (softVc.running && !softVc.testingLoop)) return true;
+      if (!softVcInSel.options.length) await populateSoftVcDevices();
+      softVc.setParams({
+        inputDeviceId: softVcInSel.value,
+        outputDeviceId: softVcOutSel.value,
+        monitorDeviceId: softVcMonSel.value,
+        monitorEnabled: softVcMonChk ? softVcMonChk.checked : false,
+      });
+      await softVc.start();
+      updateSoftVcUiState();
+      return true;
+    }
+
+    (window.SOFT_VC_PRESETS || []).forEach((pr, idx) => {
+      const b = document.createElement('button');
+      b.className = `vfx-variant-btn${idx === 0 ? ' active' : ''}`;
+      b.dataset.softPreset = pr.id;
+      b.innerHTML = `<span class="vfx-var-name">${pr.name}</span><span class="vfx-var-sub">${pr.sub}</span>`;
+      b.addEventListener('click', async () => {
+        softVc.setParams({ bypass: false, ...pr.params });
+        syncSoftVcSlidersFromEngine();
+        softVcPresetGrid.querySelectorAll('.vfx-variant-btn').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        // 停止中にプリセットを選んだら自動で START（押し忘れ防止！）
+        if (!softVc.running && pr.id !== 'clean-bypass') {
+          try {
+            await ensureSoftVcStarted();
+            showToast(`内蔵ボイチェン自動START: 「${pr.name}」`);
+            return;
+          } catch (e) {
+            showToast(`自動開始エラー: ${e.message}`);
+            return;
+          }
+        }
+        showToast(`内蔵ボイチェン: 「${pr.name}」を適用`);
+      });
+      softVcPresetGrid?.appendChild(b);
+    });
+
+    for (const [k, cfg] of Object.entries(softSliders)) {
+      cfg.el?.addEventListener('input', () => {
+        const v = Number(cfg.el.value) / cfg.scale;
+        cfg.val.textContent = cfg.fmt(v);
+        softVc.setParams({ [k]: v, bypass: false });
+      });
+    }
+
+    softVcMonChk?.addEventListener('change', () => {
+      softVc.setParams({ monitorEnabled: softVcMonChk.checked });
+    });
+    softVcInSel?.addEventListener('change', async () => {
+      softVc.setParams({ inputDeviceId: softVcInSel.value });
+      if (softVc.running) {
+        softVc.stop();
+        await softVc.start();
+      }
+    });
+    softVcOutSel?.addEventListener('change', () => softVc.setOutputDevice(softVcOutSel.value));
+    softVcMonSel?.addEventListener('change', () => softVc.setMonitorDevice(softVcMonSel.value));
+    document.getElementById('btn-soft-vc-rescan-dev')?.addEventListener('click', populateSoftVcDevices);
+
+    const btnSoftVcTest = document.getElementById('btn-soft-vc-test');
+    btnSoftVcTest?.addEventListener('click', async () => {
+      if (softVc.running && softVc.testingLoop) {
+        softVc.stop();
+        btnSoftVcTest.textContent = '3秒録音テスト';
+        btnSoftVcTest.classList.remove('active');
+        showToast('テストループ再生を停止しました');
+        return;
+      }
+      try {
+        if (!softVcInSel.options.length) await populateSoftVcDevices();
+        softVc.setParams({
+          inputDeviceId: softVcInSel.value,
+          outputDeviceId: softVcOutSel.value,
+          monitorDeviceId: softVcMonSel.value,
+        });
+        btnSoftVcToggle.textContent = 'ソフトボイチェン START';
+        btnSoftVcToggle.classList.remove('btn-danger-toggle', 'active');
+        btnSoftVcToggle.classList.add('btn-primary');
+        btnSoftVcTest.textContent = '録音中 (3秒)...';
+        btnSoftVcTest.classList.add('active');
+        showToast('3秒間マイクに向かって喋ってください！（録音後に変換ループ再生します）');
+        await softVc.recordAndLoopTest(3000);
+        btnSoftVcTest.textContent = 'テスト停止';
+        showToast('変換ループ再生中！プリセットや Pitch / Formant を動かして音を確認できます');
+      } catch (e) {
+        btnSoftVcTest.textContent = '3秒録音テスト';
+        btnSoftVcTest.classList.remove('active');
+        showToast(`テスト録音エラー: ${e.message}`);
+      }
+    });
+
+    btnSoftVcToggle?.addEventListener('click', async () => {
+      if (softVc.running) {
+        softVc.stop();
+        if (btnSoftVcTest) {
+          btnSoftVcTest.textContent = '3秒録音テスト';
+          btnSoftVcTest.classList.remove('active');
+        }
+        updateSoftVcUiState();
+        showToast('内蔵ソフトボイチェンを停止しました');
+      } else {
+        try {
+          await ensureSoftVcStarted();
+          showToast('内蔵ソフトボイチェンを開始しました！');
+        } catch (e) {
+          showToast(`開始エラー: ${e.message}`);
+        }
+      }
+    });
+    updateSoftVcUiState();
+    syncSoftVcSlidersFromEngine();
+  }
+
+  let currentVfxEngineMode = 'dsp';
+
   async function setVfxEngineMode(mode) {
+    currentVfxEngineMode = mode;
+    const isSoft = mode === 'soft';
     const isGpu = mode === 'gpu';
     document.querySelectorAll('#vfx-engine-switch .seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.vfxEngine === mode);
     });
+    softVcPanel?.classList.toggle('hidden', !isSoft);
     gpuVcPanel.classList.toggle('hidden', !isGpu);
-    zgDspVfxContainer.classList.toggle('hidden', isGpu);
+    zgDspVfxContainer.classList.toggle('hidden', isSoft || isGpu);
+    updateVfxRecSourceBadge();
 
-    if (isGpu) {
-      if (chkGpuAutoBypass && chkGpuAutoBypass.checked) {
-        // ZG01 内蔵 Voice FX を自動バイパス（Gate/Comp/EQ/Limiter は維持）
-        await applyVfxBatch([
-          { address: 44, userValue: 0 },
-          { address: 45, userValue: 0 },
-          { address: 47, userValue: 0 },
-          { address: 59, userValue: 0 },
-          { address: 66, userValue: 0 },
-          { address: 76, userValue: 0 },
-        ], 'GPU AI モード: ZG01 内蔵 Voice FX をバイパスしました');
-      }
+    if ((isSoft || isGpu) && chkGpuAutoBypass && chkGpuAutoBypass.checked) {
+      await applyVfxBatch([
+        { address: 44, userValue: 0 },
+        { address: 45, userValue: 0 },
+        { address: 47, userValue: 0 },
+        { address: 59, userValue: 0 },
+        { address: 66, userValue: 0 },
+        { address: 76, userValue: 0 },
+      ], `${isSoft ? '内蔵ソフト' : 'GPU AI'} モード: ZG01 内蔵 Voice FX をバイパスしました`);
+    }
+    if (isSoft) {
+      populateSoftVcDevices();
+    } else if (isGpu) {
       refreshGpuEnv();
       refreshGpuServerInfo(true);
     }
   }
+
+  // ---- Voice FX 共通 ボイスチェック録音＆再生＆WAV保存 ----
+  const btnVfxRecToggle = document.getElementById('btn-vfx-rec-toggle');
+  const btnVfxRecPlay = document.getElementById('btn-vfx-rec-play');
+  const btnVfxRecSave = document.getElementById('btn-vfx-rec-save');
+  const chkVfxRecLoop = document.getElementById('chk-vfx-rec-loop');
+  const vfxRecTimeEl = document.getElementById('vfx-rec-time');
+  const vfxRecMeterEl = document.getElementById('vfx-rec-meter');
+  const vfxRecSrcBadge = document.getElementById('vfx-rec-src-badge');
+
+  let vfxRecActive = false;
+  let vfxRecCtx = null;
+  let vfxRecStream = null;
+  let vfxRecOwnStream = false;
+  let vfxRecProc = null;
+  let vfxRecChunks = [];
+  let vfxRecSampleRate = 48000;
+  let vfxRecStartTs = 0;
+  let vfxRecTimer = null;
+  let vfxRecordedWavBlob = null;
+  let vfxPlayAudioEl = null;
+
+  function updateVfxRecSourceBadge() {
+    if (!vfxRecSrcBadge) return;
+    if (currentVfxEngineMode === 'soft') {
+      vfxRecSrcBadge.textContent = '録音元: 内蔵ソフト変換後';
+    } else if (currentVfxEngineMode === 'gpu') {
+      vfxRecSrcBadge.textContent = '録音元: CABLE Output (GPU AI)';
+    } else {
+      vfxRecSrcBadge.textContent = '録音元: ZG01 内蔵DSP後 (Voice)';
+    }
+  }
+  updateVfxRecSourceBadge();
+
+  function encodeFloat32ToWav(samples, sampleRate) {
+    const numSamples = samples.length;
+    const buf = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buf);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+    let offset = 44;
+    for (let i = 0; i < numSamples; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  function stopVfxPlayback() {
+    if (vfxPlayAudioEl) {
+      vfxPlayAudioEl.pause();
+      if (vfxPlayAudioEl._url) URL.revokeObjectURL(vfxPlayAudioEl._url);
+      vfxPlayAudioEl = null;
+    }
+    if (btnVfxRecPlay) {
+      btnVfxRecPlay.textContent = '▶ 再生';
+      btnVfxRecPlay.classList.remove('active');
+    }
+  }
+
+  async function stopVfxRecording() {
+    if (!vfxRecActive) return;
+    vfxRecActive = false;
+    clearInterval(vfxRecTimer);
+    if (vfxRecProc) { vfxRecProc.disconnect(); vfxRecProc = null; }
+    if (vfxRecOwnStream && vfxRecStream) {
+      vfxRecStream.getTracks().forEach((t) => t.stop());
+    }
+    vfxRecStream = null;
+    vfxRecOwnStream = false;
+    if (vfxRecCtx) { await vfxRecCtx.close().catch(() => {}); vfxRecCtx = null; }
+    if (vfxRecMeterEl) vfxRecMeterEl.style.width = '0%';
+
+    btnVfxRecToggle.textContent = '● 録音 START';
+    btnVfxRecToggle.classList.remove('active');
+
+    const totalLen = vfxRecChunks.reduce((a, b) => a + b.length, 0);
+    if (totalLen > vfxRecSampleRate * 0.15) {
+      const merged = new Float32Array(totalLen);
+      let off = 0;
+      for (const c of vfxRecChunks) { merged.set(c, off); off += c.length; }
+      vfxRecordedWavBlob = encodeFloat32ToWav(merged, vfxRecSampleRate);
+      btnVfxRecPlay.disabled = false;
+      btnVfxRecSave.disabled = false;
+      showToast(`録音完了 (${(totalLen / vfxRecSampleRate).toFixed(1)}秒) — 「▶ 再生」で確認できます`);
+    } else {
+      showToast('録音時間が短すぎます');
+    }
+  }
+
+  btnVfxRecToggle?.addEventListener('click', async () => {
+    if (vfxRecActive) {
+      await stopVfxRecording();
+      return;
+    }
+    stopVfxPlayback();
+    try {
+      let stream = null;
+      let ownStream = false;
+
+      if (currentVfxEngineMode === 'soft' && softVc) {
+        if (!softVc.running) {
+          if (!softVcInSel.options.length) await populateSoftVcDevices();
+          softVc.setParams({
+            inputDeviceId: softVcInSel.value,
+            outputDeviceId: softVcOutSel.value,
+            monitorDeviceId: softVcMonSel.value,
+            monitorEnabled: softVcMonChk ? softVcMonChk.checked : false,
+          });
+          await softVc.start();
+          btnSoftVcToggle.textContent = 'ソフトボイチェン STOP';
+          btnSoftVcToggle.classList.remove('btn-primary');
+          btnSoftVcToggle.classList.add('btn-danger-toggle', 'active');
+        }
+        stream = softVc.getProcessedStream();
+      } else {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const inputs = devices.filter((d) => d.kind === 'audioinput');
+        let target = null;
+        if (currentVfxEngineMode === 'gpu') {
+          target = inputs.find((d) => /cable output|vb-audio/i.test(d.label || ''));
+        } else {
+          target = inputs.find((d) => /^voice.*zg0/i.test(d.label || ''))
+            || inputs.find((d) => /voice.*yamaha|voice.*zg/i.test(d.label || '') && !/streaming/i.test(d.label || ''));
+        }
+        const constraint = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+        if (target?.deviceId) constraint.deviceId = { exact: target.deviceId };
+        stream = await navigator.mediaDevices.getUserMedia({ audio: constraint });
+        ownStream = true;
+      }
+
+      if (!stream) throw new Error('録音ストリームを取得できませんでした');
+
+      vfxRecStream = stream;
+      vfxRecOwnStream = ownStream;
+      vfxRecCtx = new AudioContext({ sampleRate: 48000 });
+      vfxRecSampleRate = vfxRecCtx.sampleRate;
+      vfxRecChunks = [];
+
+      const src = vfxRecCtx.createMediaStreamSource(stream);
+      const proc = vfxRecCtx.createScriptProcessor(2048, 1, 1);
+      proc.onaudioprocess = (ev) => {
+        if (!vfxRecActive) return;
+        const ch = ev.inputBuffer.getChannelData(0);
+        vfxRecChunks.push(new Float32Array(ch));
+        let sum = 0;
+        for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
+        const rms = Math.sqrt(sum / ch.length);
+        if (vfxRecMeterEl) vfxRecMeterEl.style.width = `${Math.min(100, Math.round(rms * 420))}%`;
+      };
+      const silent = vfxRecCtx.createGain();
+      silent.gain.value = 0;
+      src.connect(proc);
+      proc.connect(silent);
+      silent.connect(vfxRecCtx.destination);
+      vfxRecProc = proc;
+
+      vfxRecActive = true;
+      vfxRecStartTs = Date.now();
+      btnVfxRecToggle.textContent = '■ 録音停止';
+      btnVfxRecToggle.classList.add('active');
+      vfxRecTimer = setInterval(() => {
+        const sec = (Date.now() - vfxRecStartTs) / 1000;
+        if (vfxRecTimeEl) vfxRecTimeEl.textContent = `00:${String(Math.floor(sec)).padStart(2, '0')}`;
+        if (sec >= 30) stopVfxRecording();
+      }, 200);
+      showToast('ボイスチェック録音を開始しました（喋り終わったら「■ 録音停止」を押してください）');
+    } catch (e) {
+      showToast(`録音開始エラー: ${e.message}`);
+    }
+  });
+
+  btnVfxRecPlay?.addEventListener('click', async () => {
+    if (vfxPlayAudioEl) {
+      stopVfxPlayback();
+      return;
+    }
+    if (!vfxRecordedWavBlob) return;
+    const url = URL.createObjectURL(vfxRecordedWavBlob);
+    const audio = new Audio(url);
+    audio._url = url;
+    audio.loop = Boolean(chkVfxRecLoop?.checked);
+    audio.addEventListener('ended', () => {
+      if (!audio.loop) stopVfxPlayback();
+    });
+    vfxPlayAudioEl = audio;
+    btnVfxRecPlay.textContent = '■ 停止';
+    btnVfxRecPlay.classList.add('active');
+    await audio.play().catch((e) => {
+      stopVfxPlayback();
+      showToast(`再生エラー: ${e.message}`);
+    });
+  });
+
+  chkVfxRecLoop?.addEventListener('change', () => {
+    if (vfxPlayAudioEl) vfxPlayAudioEl.loop = chkVfxRecLoop.checked;
+  });
+
+  btnVfxRecSave?.addEventListener('click', () => {
+    if (!vfxRecordedWavBlob) return;
+    const url = URL.createObjectURL(vfxRecordedWavBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `zg01-voice-check-${Date.now()}.wav`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('録音データを WAV ファイルとして保存しました');
+  });
+
+  // =========================================================================
+  // Shazam 風 楽曲認識 & Amazon Music リンク
+  // =========================================================================
+  const songModal = document.getElementById('song-id-modal');
+  const btnSongOpen = document.getElementById('btn-song-id-open');
+  const btnSongClose = document.getElementById('btn-song-id-close');
+  const btnSongListen = document.getElementById('btn-song-listen');
+  const songProgressWrap = document.getElementById('song-progress-wrap');
+  const songProgressText = document.getElementById('song-progress-text');
+  const songProgressPct = document.getElementById('song-progress-pct');
+  const songProgressFill = document.getElementById('song-progress-fill');
+  const songResultCard = document.getElementById('song-result-card');
+  const songHistoryList = document.getElementById('song-history-list');
+
+  let songSourceMode = 'loopback'; // 'loopback' (PC playback) | 'mic'
+  let songRecognizing = false;
+  let lastRecognizedTrack = null;
+
+  document.querySelectorAll('#song-src-switch .seg-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      songSourceMode = b.dataset.songSrc;
+      document.querySelectorAll('#song-src-switch .seg-btn').forEach((x) => {
+        x.classList.toggle('active', x === b);
+      });
+    });
+  });
+
+  function renderSongTrackResult(track) {
+    if (!track) return;
+    lastRecognizedTrack = track;
+    songResultCard.classList.remove('hidden');
+    const cover = document.getElementById('song-res-cover');
+    cover.src = track.coverArt || '';
+    cover.style.display = track.coverArt ? 'block' : 'none';
+    document.getElementById('song-res-title').textContent = track.title || 'Unknown';
+    document.getElementById('song-res-artist').textContent = track.artist || '';
+    const metaParts = [track.album, track.released, track.genre].filter(Boolean);
+    document.getElementById('song-res-meta').textContent = metaParts.join(' · ');
+  }
+
+  function renderSongHistory(list) {
+    if (!songHistoryList) return;
+    songHistoryList.innerHTML = '';
+    if (!list || list.length === 0) {
+      songHistoryList.innerHTML = '<div class="song-history-empty">まだ検索履歴はありません。「♪ いま流れている曲を探す」を押してみてください。</div>';
+      return;
+    }
+    list.forEach((tr) => {
+      const row = document.createElement('div');
+      row.className = 'song-history-item';
+      row.innerHTML = `
+        ${tr.coverArt ? `<img class="song-hist-thumb" src="${escapeHtml(tr.coverArt)}" alt="" />` : '<div class="song-hist-thumb song-hist-placeholder">♪</div>'}
+        <div class="song-hist-info">
+          <div class="song-hist-title">${escapeHtml(tr.title)}</div>
+          <div class="song-hist-artist">${escapeHtml(tr.artist)}</div>
+        </div>
+        <div class="song-hist-actions">
+          <button class="btn-mini btn-amazon-mini">Amazon Music</button>
+          <button class="btn-mini btn-yt-mini">YouTube</button>
+        </div>
+      `;
+      row.querySelector('.song-hist-info').addEventListener('click', () => renderSongTrackResult(tr));
+      row.querySelector('.btn-amazon-mini').addEventListener('click', () => window.zg01.openExternal(tr.amazonMusicUrl));
+      row.querySelector('.btn-yt-mini').addEventListener('click', () => window.zg01.openExternal(tr.youtubeUrl));
+      songHistoryList.appendChild(row);
+    });
+  }
+
+  async function loadSongHistory() {
+    if (!window.zg01?.songId) return;
+    const list = await window.zg01.songId.getHistory();
+    renderSongHistory(list);
+    if (list && list.length > 0 && !lastRecognizedTrack) {
+      renderSongTrackResult(list[0]);
+    }
+  }
+
+  btnSongOpen?.addEventListener('click', () => {
+    songModal.classList.remove('hidden');
+    loadSongHistory();
+  });
+  btnSongClose?.addEventListener('click', () => songModal.classList.add('hidden'));
+  songModal?.addEventListener('click', (e) => {
+    if (e.target === songModal) songModal.classList.add('hidden');
+  });
+
+  document.getElementById('btn-song-amazon')?.addEventListener('click', () => {
+    if (lastRecognizedTrack?.amazonMusicUrl) window.zg01.openExternal(lastRecognizedTrack.amazonMusicUrl);
+  });
+  document.getElementById('btn-song-youtube')?.addEventListener('click', () => {
+    if (lastRecognizedTrack?.youtubeUrl) window.zg01.openExternal(lastRecognizedTrack.youtubeUrl);
+  });
+  document.getElementById('btn-song-shazam')?.addEventListener('click', () => {
+    if (lastRecognizedTrack?.shazamUrl) window.zg01.openExternal(lastRecognizedTrack.shazamUrl);
+  });
+  document.getElementById('btn-song-copy')?.addEventListener('click', async () => {
+    if (!lastRecognizedTrack) return;
+    const text = `${lastRecognizedTrack.artist} - ${lastRecognizedTrack.title}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`コピーしました: ${text}`);
+    } catch (_) {
+      showToast(text);
+    }
+  });
+  document.getElementById('btn-song-clear-history')?.addEventListener('click', async () => {
+    await window.zg01.songId.clearHistory();
+    renderSongHistory([]);
+    showToast('検索履歴をクリアしました');
+  });
+
+  /** Float32 PCM (任意サンプルレート) を 16kHz モノラル 16-bit WAV Uint8Array へ変換 */
+  function downsampleToWav16k(floatSamples, srcRate) {
+    const targetRate = 16000;
+    const ratio = srcRate / targetRate;
+    const outLen = Math.floor(floatSamples.length / ratio);
+    const out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const pos = i * ratio;
+      const i0 = Math.floor(pos);
+      const i1 = Math.min(floatSamples.length - 1, i0 + 1);
+      const frac = pos - i0;
+      out[i] = floatSamples[i0] + (floatSamples[i1] - floatSamples[i0]) * frac;
+    }
+    const buf = new ArrayBuffer(44 + outLen * 2);
+    const view = new DataView(buf);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + outLen * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, targetRate, true);
+    view.setUint32(28, targetRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, outLen * 2, true);
+    let off = 44;
+    for (let i = 0; i < outLen; i++) {
+      const s = Math.max(-1, Math.min(1, out[i]));
+      view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      off += 2;
+    }
+    return new Uint8Array(buf);
+  }
+
+  btnSongListen?.addEventListener('click', async () => {
+    if (songRecognizing) return;
+    songRecognizing = true;
+    btnSongListen.disabled = true;
+    btnSongListen.textContent = '♪ 聴き取り中...';
+    songProgressWrap.classList.remove('hidden');
+    songProgressText.textContent = songSourceMode === 'loopback'
+      ? 'PC 再生音を聴き取り中（6秒）...'
+      : 'マイク入力を聴き取り中（6秒）...';
+    songProgressPct.textContent = '0%';
+    songProgressFill.style.width = '0%';
+
+    let stream = null;
+    let ctx = null;
+    let timer = null;
+    try {
+      if (songSourceMode === 'loopback') {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        stream.getVideoTracks().forEach((t) => t.stop());
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        });
+      }
+      if (!stream.getAudioTracks().length) {
+        throw new Error('音声トラックを取得できませんでした');
+      }
+
+      ctx = new AudioContext();
+      const src = ctx.createMediaStreamSource(stream);
+      const chunks = [];
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      proc.onaudioprocess = (ev) => {
+        chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+      };
+      const silent = ctx.createGain();
+      silent.gain.value = 0;
+      src.connect(proc);
+      proc.connect(silent);
+      silent.connect(ctx.destination);
+
+      const durationMs = 6000;
+      const startTs = Date.now();
+      timer = setInterval(() => {
+        const pct = Math.min(100, Math.round(((Date.now() - startTs) / durationMs) * 100));
+        songProgressPct.textContent = `${pct}%`;
+        songProgressFill.style.width = `${pct}%`;
+      }, 100);
+
+      await new Promise((r) => setTimeout(r, durationMs));
+      clearInterval(timer);
+      proc.disconnect();
+      src.disconnect();
+      const sr = ctx.sampleRate;
+      stream.getTracks().forEach((t) => t.stop());
+      await ctx.close().catch(() => {});
+      stream = null;
+      ctx = null;
+
+      songProgressText.textContent = 'Shazam エンジンで楽曲照合中...';
+      songProgressPct.textContent = '100%';
+      songProgressFill.style.width = '100%';
+
+      const totalLen = chunks.reduce((a, b) => a + b.length, 0);
+      const merged = new Float32Array(totalLen);
+      let off = 0;
+      for (const c of chunks) { merged.set(c, off); off += c.length; }
+
+      const wav16k = downsampleToWav16k(merged, sr);
+      const res = await window.zg01.songId.recognize(wav16k);
+      if (res && res.ok && res.found && res.track) {
+        renderSongTrackResult(res.track);
+        if (res.history) renderSongHistory(res.history);
+        showToast(`曲を発見しました: ${res.track.artist} - ${res.track.title}`);
+      } else {
+        showToast(res?.error || '曲が見つかりませんでした');
+      }
+    } catch (e) {
+      showToast(`曲検索エラー: ${e.message}`);
+    } finally {
+      if (timer) clearInterval(timer);
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      if (ctx) ctx.close().catch(() => {});
+      songRecognizing = false;
+      btnSongListen.disabled = false;
+      btnSongListen.textContent = '♪ いま流れている曲を探す（6秒）';
+      songProgressWrap.classList.add('hidden');
+    }
+  });
+
+  // =========================================================================
+  // 再生音 DSP: GPU マスタリング 31-Band Linear-Phase FIR EQ UI
+  // =========================================================================
+  const gpuEqPanel = document.getElementById('gpu-eq-panel');
+  const zgPbDspContainer = document.getElementById('zg-pb-dsp-container');
+  const chkPbGpuAutoBypass = document.getElementById('chk-pb-gpu-autobypass');
+  const gpuEqEngine = window.GpuMasteringEngine ? new window.GpuMasteringEngine() : null;
+  const gpuEqInSel = document.getElementById('gpu-eq-in-sel');
+  const gpuEqOutSel = document.getElementById('gpu-eq-out-sel');
+  const gpuEqStatusTxt = document.getElementById('gpu-eq-status-txt');
+  const gpuEqWebGpuBadge = document.getElementById('gpu-eq-webgpu-badge');
+  const btnGpuEqToggle = document.getElementById('btn-gpu-eq-toggle');
+  const btnGpuEqBypass = document.getElementById('btn-gpu-eq-bypass');
+  const gpuEqCanvas = document.getElementById('gpu-eq-canvas');
+  const gpuEqPresetGrid = document.getElementById('gpu-eq-presets');
+
+  if (gpuEqEngine && gpuEqCanvas) {
+    const freqs = window.ISO_31_FREQS || [];
+    const fmtFreq = (f) => (f >= 1000 ? `${(f / 1000).toFixed(f % 1000 === 0 ? 0 : 1)}k` : `${f}`);
+
+    gpuEqEngine.detectWebGpu().then((info) => {
+      if (gpuEqWebGpuBadge) {
+        gpuEqWebGpuBadge.textContent = info.available ? `WebGPU ACTIVE · ${info.name}` : info.name;
+        if (info.available) gpuEqWebGpuBadge.style.color = '#34d399';
+      }
+    });
+
+    async function populateGpuEqDevices() {
+      const { inputs, outputs } = await gpuEqEngine.listAudioDevices();
+      const fill = (sel, list, prefRe, excludeRe = null) => {
+        const realList = list.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications');
+        const targetList = realList.length > 0 ? realList : list;
+        const prev = sel.value;
+        sel.innerHTML = '';
+        targetList.forEach((d) => {
+          const opt = document.createElement('option');
+          opt.value = d.deviceId;
+          opt.textContent = d.label || `${d.kind}`;
+          sel.appendChild(opt);
+        });
+        if (prev && targetList.some((d) => d.deviceId === prev)) {
+          sel.value = prev;
+        } else {
+          const m = targetList.find((d) => prefRe.test(d.label || '') && (!excludeRe || !excludeRe.test(d.label || '')));
+          if (m) sel.value = m.deviceId;
+        }
+      };
+      fill(gpuEqInSel, inputs, /cable output|vb-audio/i);
+      fill(gpuEqOutSel, outputs, /スピーカー.*zg0|speakers.*zg0|yamaha zg/i, /voice|cable/i);
+      gpuEqEngine.inputDeviceId = gpuEqInSel.value;
+      gpuEqEngine.outputDeviceId = gpuEqOutSel.value;
+    }
+
+    // 31-Band Drag-to-Draw + 2048-pt FFT Canvas Renderer
+    let gpuEqRaf = null;
+    let draggingBand = false;
+    const fftData = new Uint8Array(1024);
+
+    function drawGpuEqCanvas() {
+      const rect = gpuEqCanvas.getBoundingClientRect();
+      if (rect.width > 10 && rect.height > 10) {
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.round(rect.width * dpr);
+        const h = Math.round(rect.height * dpr);
+        if (gpuEqCanvas.width !== w || gpuEqCanvas.height !== h) {
+          gpuEqCanvas.width = w;
+          gpuEqCanvas.height = h;
+        }
+        const ctx = gpuEqCanvas.getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        const W = rect.width;
+        const H = rect.height;
+        const padL = 36, padR = 12, padT = 14, padB = 26;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+
+        ctx.fillStyle = '#080c14';
+        ctx.fillRect(0, 0, W, H);
+
+        // Horizontal dB grid (+15, +10, +5, 0, -5, -10, -15)
+        ctx.font = '10px Consolas, monospace';
+        ctx.textAlign = 'right';
+        for (let db = -15; db <= 15; db += 5) {
+          const y = padT + ((15 - db) / 30) * plotH;
+          ctx.strokeStyle = db === 0 ? 'rgba(56,189,248,0.35)' : 'rgba(148,163,184,0.12)';
+          ctx.lineWidth = db === 0 ? 1.4 : 1;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(W - padR, y);
+          ctx.stroke();
+          ctx.fillStyle = db === 0 ? '#38bdf8' : '#64748b';
+          ctx.fillText(`${db > 0 ? '+' : ''}${db}`, padL - 5, y + 3.5);
+        }
+
+        // Background live 2048-pt FFT spectrum
+        if (gpuEqEngine.running && gpuEqEngine.analyser) {
+          gpuEqEngine.analyser.getByteFrequencyData(fftData);
+          const sr = gpuEqEngine.ctx?.sampleRate || 48000;
+          const binHz = sr / gpuEqEngine.analyser.fftSize;
+          ctx.beginPath();
+          const logMin = Math.log2(20);
+          const logMax = Math.log2(20000);
+          for (let i = 1; i < fftData.length; i++) {
+            const hz = i * binHz;
+            if (hz < 20 || hz > 20000) continue;
+            const x = padL + ((Math.log2(hz) - logMin) / (logMax - logMin)) * plotW;
+            const y = padT + plotH - (fftData[i] / 255) * plotH * 0.92;
+            if (i === 1) ctx.moveTo(x, padT + plotH);
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(W - padR, padT + plotH);
+          ctx.closePath();
+          const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+          grad.addColorStop(0, 'rgba(52, 211, 153, 0.36)');
+          grad.addColorStop(1, 'rgba(56, 189, 248, 0.04)');
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+
+        // 31 Bars + Smooth Curve
+        const stepW = plotW / 31;
+        const zeroY = padT + plotH * 0.5;
+        ctx.textAlign = 'center';
+
+        const pts = [];
+        for (let i = 0; i < 31; i++) {
+          const cx = padL + (i + 0.5) * stepW;
+          const g = gpuEqEngine.gains[i];
+          const cy = padT + ((15 - g) / 30) * plotH;
+          pts.push({ x: cx, y: cy });
+
+          // Bar from 0dB line
+          const barW = Math.max(4, stepW * 0.58);
+          ctx.fillStyle = g >= 0 ? 'rgba(56, 189, 248, 0.28)' : 'rgba(244, 114, 182, 0.28)';
+          ctx.fillRect(cx - barW / 2, Math.min(zeroY, cy), barW, Math.abs(cy - zeroY));
+
+          // Freq labels (every 2nd band for readability)
+          if (i % 2 === 0) {
+            ctx.fillStyle = '#64748b';
+            ctx.font = '9px Consolas, monospace';
+            ctx.fillText(fmtFreq(freqs[i]), cx, H - 8);
+          }
+        }
+
+        // Glowing EQ curve (31-Band + HPF/LPF combined smooth response)
+        const logMin = Math.log2(20);
+        const logMax = Math.log2(20000);
+        const flt = gpuEqEngine.filters;
+
+        // Shade HPF / LPF cutoff regions softly
+        if (flt.hpfOn && flt.hpfFreq > 20) {
+          const hx = padL + ((Math.log2(flt.hpfFreq) - logMin) / (logMax - logMin)) * plotW;
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.10)';
+          ctx.fillRect(padL, padT, Math.max(0, hx - padL), plotH);
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(hx, padT);
+          ctx.lineTo(hx, padT + plotH);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (flt.lpfOn && flt.lpfFreq < 20000) {
+          const lx = padL + ((Math.log2(flt.lpfFreq) - logMin) / (logMax - logMin)) * plotW;
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.10)';
+          ctx.fillRect(lx, padT, Math.max(0, (W - padR) - lx), plotH);
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(lx, padT);
+          ctx.lineTo(lx, padT + plotH);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Combined HPF + 31-Band + LPF curve
+        ctx.beginPath();
+        const curveSteps = 160;
+        for (let s = 0; s <= curveSteps; s++) {
+          const frac = s / curveSteps;
+          const f = Math.pow(2, logMin + frac * (logMax - logMin));
+          const db = gpuEqEngine.getCombinedResponseDb(f);
+          const cx = padL + frac * plotW;
+          const cy = Math.max(padT, Math.min(padT + plotH, padT + ((15 - db) / 30) * plotH));
+          if (s === 0) ctx.moveTo(cx, cy);
+          else ctx.lineTo(cx, cy);
+        }
+        ctx.strokeStyle = gpuEqEngine.fx.bypass ? '#64748b' : '#38bdf8';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // Band handles
+        pts.forEach((p, i) => {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = gpuEqEngine.gains[i] === 0 ? '#94a3b8' : '#38bdf8';
+          ctx.fill();
+        });
+
+        ctx.restore();
+      }
+      if (!gpuEqPanel.classList.contains('hidden')) {
+        gpuEqRaf = requestAnimationFrame(drawGpuEqCanvas);
+      } else {
+        gpuEqRaf = null;
+      }
+    }
+
+    function applyPointerToBand(ev, resetToZero = false) {
+      const rect = gpuEqCanvas.getBoundingClientRect();
+      const padL = 36, padR = 12, padT = 14, padB = 26;
+      const plotW = rect.width - padL - padR;
+      const plotH = rect.height - padT - padB;
+      const x = ev.clientX - rect.left - padL;
+      const y = ev.clientY - rect.top - padT;
+      const idx = Math.max(0, Math.min(30, Math.floor((x / plotW) * 31)));
+      const db = resetToZero ? 0 : Math.round((15 - (y / plotH) * 30) * 2) / 2;
+      gpuEqEngine.setBandGain(idx, db);
+    }
+
+    gpuEqCanvas.addEventListener('mousedown', (ev) => { draggingBand = true; applyPointerToBand(ev); });
+    window.addEventListener('mousemove', (ev) => { if (draggingBand) applyPointerToBand(ev); });
+    window.addEventListener('mouseup', () => { draggingBand = false; });
+    gpuEqCanvas.addEventListener('dblclick', (ev) => applyPointerToBand(ev, true));
+
+    // FX Sliders (8 Audiophile Mastering Controls)
+    const fmtLrBoost = (v) => {
+      if (v <= 0.001) return 'MUTE (-∞ dB)';
+      const db = 20 * Math.log10(v);
+      return `${v.toFixed(2)}x (${db > 0 ? '+' : ''}${db.toFixed(1)} dB)`;
+    };
+    const fxSliders = {
+      width: { el: document.getElementById('gpueq-sl-width'), val: document.getElementById('gpueq-val-width'), scale: 100, fmt: (v) => `${Math.round(v * 100)}%` },
+      crossfeed: { el: document.getElementById('gpueq-sl-crossfeed'), val: document.getElementById('gpueq-val-crossfeed'), scale: 100, fmt: (v) => `${Math.round(v * 100)}%` },
+      transient: { el: document.getElementById('gpueq-sl-transient'), val: document.getElementById('gpueq-val-transient'), scale: 100, fmt: (v) => `${Math.round(v * 100)}%` },
+      warmth: { el: document.getElementById('gpueq-sl-warmth'), val: document.getElementById('gpueq-val-warmth'), scale: 100, fmt: (v) => `${Math.round(v * 100)}%` },
+      subBass: { el: document.getElementById('gpueq-sl-sub'), val: document.getElementById('gpueq-val-sub'), scale: 100, fmt: (v) => `${Math.round(v * 100)}%` },
+      air: { el: document.getElementById('gpueq-sl-air'), val: document.getElementById('gpueq-val-air'), scale: 100, fmt: (v) => `${Math.round(v * 100)}%` },
+      glue: { el: document.getElementById('gpueq-sl-glue'), val: document.getElementById('gpueq-val-glue'), scale: 100, fmt: (v) => `${Math.round(v * 100)}%` },
+      outGain: { el: document.getElementById('gpueq-sl-gain'), val: document.getElementById('gpueq-val-gain'), scale: 100, fmt: (v) => `${v.toFixed(2)}x` },
+      gainL: { el: document.getElementById('gpueq-sl-gainl'), val: document.getElementById('gpueq-val-gainl'), scale: 100, fmt: fmtLrBoost, def: 1.0 },
+      gainR: { el: document.getElementById('gpueq-sl-gainr'), val: document.getElementById('gpueq-val-gainr'), scale: 100, fmt: fmtLrBoost, def: 1.0 },
+    };
+
+    // HPF / LPF Filter Controls
+    const hpfOnChk = document.getElementById('gpueq-hpf-on');
+    const hpfFreqSl = document.getElementById('gpueq-hpf-freq');
+    const hpfValEl = document.getElementById('gpueq-hpf-val');
+    const lpfOnChk = document.getElementById('gpueq-lpf-on');
+    const lpfFreqSl = document.getElementById('gpueq-lpf-freq');
+    const lpfValEl = document.getElementById('gpueq-lpf-val');
+
+    const syncGpuEqFilterUi = () => {
+      const f = gpuEqEngine.filters;
+      if (hpfOnChk) hpfOnChk.checked = Boolean(f.hpfOn);
+      if (hpfFreqSl) hpfFreqSl.value = Math.round(f.hpfFreq);
+      if (hpfValEl) hpfValEl.textContent = `${Math.round(f.hpfFreq)} Hz`;
+      if (lpfOnChk) lpfOnChk.checked = Boolean(f.lpfOn);
+      if (lpfFreqSl) lpfFreqSl.value = Math.round(f.lpfFreq);
+      if (lpfValEl) lpfValEl.textContent = `${(f.lpfFreq / 1000).toFixed(1)} kHz`;
+      document.querySelectorAll('#gpueq-slope-switch .seg-btn').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.eqSlope) === Number(f.slope));
+      });
+    };
+
+    hpfOnChk?.addEventListener('change', () => gpuEqEngine.setFilters({ hpfOn: hpfOnChk.checked }));
+    hpfFreqSl?.addEventListener('input', () => {
+      const v = Number(hpfFreqSl.value);
+      if (hpfValEl) hpfValEl.textContent = `${v} Hz`;
+      if (hpfOnChk && !hpfOnChk.checked) hpfOnChk.checked = true;
+      gpuEqEngine.setFilters({ hpfOn: true, hpfFreq: v });
+    });
+    lpfOnChk?.addEventListener('change', () => gpuEqEngine.setFilters({ lpfOn: lpfOnChk.checked }));
+    lpfFreqSl?.addEventListener('input', () => {
+      const v = Number(lpfFreqSl.value);
+      if (lpfValEl) lpfValEl.textContent = `${(v / 1000).toFixed(1)} kHz`;
+      if (lpfOnChk && !lpfOnChk.checked) lpfOnChk.checked = true;
+      gpuEqEngine.setFilters({ lpfOn: true, lpfFreq: v });
+    });
+    document.querySelectorAll('#gpueq-slope-switch .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slope = Number(btn.dataset.eqSlope);
+        gpuEqEngine.setFilters({ slope });
+        syncGpuEqFilterUi();
+      });
+    });
+
+    // A / B Instant Comparison (with explicit A→B & B→A buttons)
+    let activeAbSlot = 'A';
+    const abSnapshots = {
+      A: gpuEqEngine.getSnapshot(),
+      B: gpuEqEngine.getSnapshot(),
+    };
+    document.querySelectorAll('#gpueq-ab-switch .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextSlot = btn.dataset.eqAb;
+        if (nextSlot === activeAbSlot) return;
+        abSnapshots[activeAbSlot] = gpuEqEngine.getSnapshot();
+        activeAbSlot = nextSlot;
+        gpuEqEngine.applySnapshot(abSnapshots[activeAbSlot]);
+        syncGpuEqFxUi();
+        syncGpuEqFilterUi();
+        document.querySelectorAll('#gpueq-ab-switch .seg-btn').forEach((x) => x.classList.toggle('active', x === btn));
+        showToast(`スロット ${activeAbSlot} に切り替えました`);
+      });
+    });
+    document.getElementById('btn-gpueq-copy-a2b')?.addEventListener('click', () => {
+      abSnapshots[activeAbSlot] = gpuEqEngine.getSnapshot();
+      abSnapshots.B = JSON.parse(JSON.stringify(abSnapshots.A));
+      if (activeAbSlot === 'B') {
+        gpuEqEngine.applySnapshot(abSnapshots.B);
+        syncGpuEqFxUi();
+        syncGpuEqFilterUi();
+      }
+      showToast('スロット A の設定を B にコピーしました (A→B)');
+    });
+    document.getElementById('btn-gpueq-copy-b2a')?.addEventListener('click', () => {
+      abSnapshots[activeAbSlot] = gpuEqEngine.getSnapshot();
+      abSnapshots.A = JSON.parse(JSON.stringify(abSnapshots.B));
+      if (activeAbSlot === 'A') {
+        gpuEqEngine.applySnapshot(abSnapshots.A);
+        syncGpuEqFxUi();
+        syncGpuEqFilterUi();
+      }
+      showToast('スロット B の設定を A にコピーしました (B→A)');
+    });
+
+    // Live Stereo L/R & Limiter Gain Reduction Meters
+    const meterLEl = document.getElementById('gpueq-meter-l');
+    const meterREl = document.getElementById('gpueq-meter-r');
+    const meterGrEl = document.getElementById('gpueq-meter-gr');
+    gpuEqEngine.onMeters = ({ peakL, peakR, grDb }) => {
+      if (meterLEl) meterLEl.style.width = `${Math.min(100, Math.round(peakL * 105))}%`;
+      if (meterREl) meterREl.style.width = `${Math.min(100, Math.round(peakR * 105))}%`;
+      if (meterGrEl) {
+        meterGrEl.textContent = `${grDb.toFixed(1)}dB`;
+        meterGrEl.style.color = grDb < -0.5 ? '#f59e0b' : 'var(--muted)';
+      }
+      if (window.__bridgeViz && gpuEqEngine.running) {
+        window.__bridgeViz.state.pbLevel = Math.max(peakL, peakR);
+        window.__bridgeViz.state.gpuEqGrDb = grDb;
+      }
+    };
+
+    const syncGpuEqFxUi = () => {
+      for (const [k, cfg] of Object.entries(fxSliders)) {
+        const v = Number(gpuEqEngine.fx[k] ?? 0);
+        if (cfg.el) cfg.el.value = Math.round(v * cfg.scale);
+        if (cfg.val) cfg.val.textContent = cfg.fmt(v);
+      }
+    };
+    for (const [k, cfg] of Object.entries(fxSliders)) {
+      cfg.el?.addEventListener('input', () => {
+        const v = Number(cfg.el.value) / cfg.scale;
+        cfg.val.textContent = cfg.fmt(v);
+        gpuEqEngine.setFx({ [k]: v });
+      });
+      if (cfg.def !== undefined) {
+        cfg.el?.addEventListener('dblclick', () => {
+          cfg.el.value = Math.round(cfg.def * cfg.scale);
+          cfg.val.textContent = cfg.fmt(cfg.def);
+          gpuEqEngine.setFx({ [k]: cfg.def });
+        });
+      }
+    }
+
+    // Presets
+    (window.MASTERING_PRESETS || []).forEach((pr, idx) => {
+      const b = document.createElement('button');
+      b.className = `vfx-variant-btn${idx === 0 ? ' active' : ''}`;
+      b.innerHTML = `<span class="vfx-var-name">${pr.name}</span><span class="vfx-var-sub">${pr.sub}</span>`;
+      b.addEventListener('click', () => {
+        gpuEqEngine.setAllGains(pr.gains);
+        if (pr.filters) gpuEqEngine.setFilters(pr.filters);
+        gpuEqEngine.setFx({ ...pr.fx, bypass: false });
+        syncGpuEqFxUi();
+        syncGpuEqFilterUi();
+        gpuEqPresetGrid.querySelectorAll('.vfx-variant-btn').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        showToast(`31-Band EQ: 「${pr.name}」を適用`);
+      });
+      gpuEqPresetGrid?.appendChild(b);
+    });
+    syncGpuEqFxUi();
+    syncGpuEqFilterUi();
+
+    document.getElementById('btn-gpu-eq-flat')?.addEventListener('click', () => {
+      gpuEqEngine.setAllGains(new Array(31).fill(0));
+      showToast('31-Band EQ をフラット (0 dB) に戻しました');
+    });
+
+    btnGpuEqBypass?.addEventListener('click', () => {
+      const next = !gpuEqEngine.fx.bypass;
+      gpuEqEngine.setFx({ bypass: next });
+      btnGpuEqBypass.textContent = next ? 'Bypass: ON' : 'Bypass: OFF';
+      btnGpuEqBypass.classList.toggle('active', next);
+    });
+
+    document.querySelectorAll('#gpu-eq-phase-switch .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const mode = btn.dataset.eqPhase;
+        document.querySelectorAll('#gpu-eq-phase-switch .seg-btn').forEach((x) => x.classList.toggle('active', x === btn));
+        await gpuEqEngine.setMode(mode);
+        showToast(mode === 'linear-fir' ? 'Linear-Phase FIR（位相ズレ 0）に切替' : 'Minimum-Phase（極限低遅延）に切替');
+      });
+    });
+
+    gpuEqInSel?.addEventListener('change', async () => {
+      gpuEqEngine.inputDeviceId = gpuEqInSel.value;
+      if (gpuEqEngine.running) await gpuEqEngine.start();
+    });
+    gpuEqOutSel?.addEventListener('change', () => gpuEqEngine.setOutputDevice(gpuEqOutSel.value));
+    document.getElementById('btn-gpu-eq-rescan')?.addEventListener('click', populateGpuEqDevices);
+
+    const chkPbGpuAutoRoute = document.getElementById('chk-pb-gpu-autoroute');
+
+    btnGpuEqToggle?.addEventListener('click', async () => {
+      if (gpuEqEngine.running) {
+        gpuEqEngine.stop();
+        btnGpuEqToggle.textContent = 'マスタリング EQ START';
+        btnGpuEqToggle.classList.remove('btn-danger-toggle', 'active');
+        btnGpuEqToggle.classList.add('btn-primary');
+        gpuEqStatusTxt.textContent = '停止中';
+        gpuEqStatusTxt.style.color = 'var(--muted)';
+        if (chkPbGpuAutoRoute?.checked && window.zg01?.winAudio) {
+          const r = await window.zg01.winAudio.gpuEqOff();
+          refreshWinAudioSelectors();
+          showToast(r.ok ? `停止＆Windows出力を「${r.restoredTo}」へ戻しました` : 'GPU マスタリング EQ を停止しました');
+        } else {
+          showToast('GPU マスタリング EQ を停止しました');
+        }
+      } else {
+        try {
+          if (!gpuEqInSel.options.length) await populateGpuEqDevices();
+          gpuEqEngine.inputDeviceId = gpuEqInSel.value;
+          gpuEqEngine.outputDeviceId = gpuEqOutSel.value;
+          await gpuEqEngine.start();
+          let extraMsg = '';
+          if (chkPbGpuAutoRoute?.checked && window.zg01?.winAudio) {
+            const r = await window.zg01.winAudio.gpuEqOn();
+            refreshWinAudioSelectors();
+            if (r.ok) extraMsg = '（Windows 出力を CABLE Input へ自動切替済み）';
+          }
+          btnGpuEqToggle.textContent = 'マスタリング EQ STOP';
+          btnGpuEqToggle.classList.remove('btn-primary');
+          btnGpuEqToggle.classList.add('btn-danger-toggle', 'active');
+          gpuEqStatusTxt.textContent = gpuEqEngine.mode === 'linear-fir' ? '● 稼働中 (Linear-Phase FIR)' : '● 稼働中 (Min-Phase)';
+          gpuEqStatusTxt.style.color = '#34d399';
+          showToast(`GPU マスタリング 31-Band EQ を開始しました！${extraMsg}`);
+        } catch (e) {
+          showToast(`開始エラー: ${e.message}`);
+        }
+      }
+    });
+
+    document.querySelectorAll('#pb-engine-switch .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const isGpu = btn.dataset.pbEngine === 'gpu';
+        document.querySelectorAll('#pb-engine-switch .seg-btn').forEach((x) => x.classList.toggle('active', x === btn));
+        gpuEqPanel.classList.toggle('hidden', !isGpu);
+        zgPbDspContainer.classList.toggle('hidden', isGpu);
+        if (isGpu) {
+          if (chkPbGpuAutoBypass?.checked) {
+            await window.zg01.setParamsBatch([
+              { address: 238, userValue: 0 }, // Monitor 4B EQ OFF
+              { address: 213, userValue: 0 }, // Game 10B EQ OFF
+            ]);
+            notifyBindings(238, 0);
+            notifyBindings(213, 0);
+          }
+          populateGpuEqDevices();
+          if (!gpuEqRaf) drawGpuEqCanvas();
+        } else {
+          setTimeout(() => {
+            if (monEqCanvas) monEqCanvas.resize();
+            if (gameEqCanvas) gameEqCanvas.resize();
+          }, 20);
+        }
+      });
+    });
+  }
+
+  // =========================================================================
+  // ? アイコン：IN / OUT 配線＆デバイス解説ガイド モーダル
+  // =========================================================================
+  const helpModal = document.getElementById('help-guide-modal');
+  const btnHelpClose = document.getElementById('btn-help-close');
+
+  function openHelpModal(paneName = 'devices') {
+    if (!helpModal) return;
+    helpModal.classList.remove('hidden');
+    document.querySelectorAll('#help-tab-switch .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.helpPane === paneName);
+    });
+    document.querySelectorAll('.help-pane[data-help-content]').forEach((p) => {
+      p.classList.toggle('hidden', p.dataset.helpContent !== paneName);
+    });
+  }
+
+  document.querySelectorAll('[data-help-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => openHelpModal(btn.dataset.helpTab || 'devices'));
+  });
+  document.getElementById('btn-full-help-open')?.addEventListener('click', () => {
+    window.zg01.openHelpManual();
+  });
+  // F1 キーでどこからでも総合 HELP を即呼び出し
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F1') {
+      e.preventDefault();
+      window.zg01.openHelpManual();
+    }
+  });
+  document.querySelectorAll('#help-tab-switch .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => openHelpModal(btn.dataset.helpPane));
+  });
+  btnHelpClose?.addEventListener('click', () => helpModal?.classList.add('hidden'));
+  helpModal?.addEventListener('click', (e) => {
+    if (e.target === helpModal) helpModal.classList.add('hidden');
+  });
+
+  // =========================================================================
+  // Windows 既定オーディオ IN / OUT 切替バー
+  // =========================================================================
+  const winOutSel = document.getElementById('win-out-select');
+  const winInSel = document.getElementById('win-in-select');
+  let winAudioDevicesCache = { playback: [], capture: [] };
+
+  async function refreshWinAudioSelectors() {
+    if (!window.zg01?.winAudio || !winOutSel || !winInSel) return;
+    const res = await window.zg01.winAudio.list();
+    if (!res || !res.ok) return;
+    winAudioDevicesCache = res;
+
+    const fillWinSel = (sel, list) => {
+      sel.innerHTML = '';
+      list.forEach((d) => {
+        const opt = document.createElement('option');
+        opt.value = d.id;
+        opt.textContent = d.name;
+        if (d.isDefault) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    };
+    fillWinSel(winOutSel, res.playback || []);
+    fillWinSel(winInSel, res.capture || []);
+  }
+
+  winOutSel?.addEventListener('change', async () => {
+    const id = winOutSel.value;
+    const name = winOutSel.options[winOutSel.selectedIndex]?.textContent || '';
+    const r = await window.zg01.winAudio.setDefault(id, false);
+    showToast(r.ok ? `Windows 出力を「${name}」へ切り替えました` : `切替エラー: ${r.error}`);
+  });
+
+  winInSel?.addEventListener('change', async () => {
+    const id = winInSel.value;
+    const name = winInSel.options[winInSel.selectedIndex]?.textContent || '';
+    const r = await window.zg01.winAudio.setDefault(id, true);
+    showToast(r.ok ? `Windows 入力を「${name}」へ切り替えました` : `切替エラー: ${r.error}`);
+  });
+
+  document.getElementById('btn-win-audio-zg-default')?.addEventListener('click', async () => {
+    await refreshWinAudioSelectors();
+    const sp = (winAudioDevicesCache.playback || []).find((d) => /スピーカー.*zg0|speakers.*zg0/i.test(d.name));
+    if (sp) {
+      await window.zg01.winAudio.setDefault(sp.id, false);
+      await refreshWinAudioSelectors();
+      showToast(`Windows 出力を「${sp.name}」へ戻しました`);
+    } else {
+      showToast('スピーカー (Yamaha ZG01) が見つかりませんでした');
+    }
+  });
+
+  document.getElementById('btn-win-audio-refresh')?.addEventListener('click', async () => {
+    await refreshWinAudioSelectors();
+    showToast('Windows オーディオ一覧を更新しました');
+  });
+
+  refreshWinAudioSelectors();
 
   document.querySelectorAll('#vfx-engine-switch .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => setVfxEngineMode(btn.dataset.vfxEngine));
@@ -1777,7 +3066,7 @@
     window.zg01.openExternal(url);
   });
   document.getElementById('btn-dl-vcclient')?.addEventListener('click', () => {
-    window.zg01.openExternal('https://github.com/w-okada/voice-changer/releases');
+    window.zg01.openExternal('https://huggingface.co/wok000/vcclient000/tree/main');
   });
   document.getElementById('btn-dl-vbcable')?.addEventListener('click', () => {
     window.zg01.openExternal('https://vb-audio.com/Cable/');
@@ -2213,6 +3502,12 @@
     dspMeterInVal.textContent = fmtDb(m.micIn.db);
     dspMeterOut.style.width = `${dbToPct(m.micOut.db).toFixed(1)}%`;
     dspMeterOutVal.textContent = fmtDb(m.micOut.db);
+
+    if (window.__bridgeViz) {
+      const pbDb = Math.max(m.pcIn[0].db, m.pcIn[1].db, m.hdmiIn[0].db, m.hdmiIn[1].db, m.gameMix[0].db, m.gameMix[1].db);
+      window.__bridgeViz.state.pbLevel = dbToPct(pbDb) / 100;
+      window.__bridgeViz.state.micLevel = dbToPct(m.micIn.db) / 100;
+    }
   });
 
   // =========================================================================
@@ -2747,4 +4042,397 @@
       }
     }
   });
+  // =========================================================================
+  // 松本零士風「波動音響艦橋（LEIJI BRIDGE）」テーマ・CRTレーダー・物理計器・10パターン連携
+  // =========================================================================
+  const THEME_STORAGE_KEY = 'zg_theme_mode';
+  function applyThemeMode(mode) {
+    const isBridge = mode !== 'std';
+    document.body.classList.toggle('theme-bridge', isBridge);
+    document.querySelectorAll('#theme-mode-switch .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.themeMode === (isBridge ? 'bridge' : 'std'));
+    });
+    try { localStorage.setItem(THEME_STORAGE_KEY, isBridge ? 'bridge' : 'std'); } catch (_) {}
+  }
+  applyThemeMode(localStorage.getItem(THEME_STORAGE_KEY) || 'bridge');
+  document.querySelectorAll('#theme-mode-switch .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyThemeMode(btn.dataset.themeMode);
+      showToast(btn.dataset.themeMode === 'bridge' ? '松本零士風・波動音響艦橋モード (BRIDGE)' : '標準ダークテーマ (STD)');
+    });
+  });
+
+  // 1) トップページ中央：CRT 艦橋レーダー ＆ 光流体配管
+  const bridgeRadarContainer = document.getElementById('bridge-radar-container');
+  const bridgeViz = (bridgeRadarContainer && window.LeijiBridgeVisualizer)
+    ? new window.LeijiBridgeVisualizer(bridgeRadarContainer, {
+        onNavigateTab: (tabId) => {
+          document.querySelector(`#main-tabs .tab[data-tab="${tabId}"]`)?.click();
+        },
+      })
+    : null;
+  window.__bridgeViz = bridgeViz;
+
+  const bridgeFftBuf = new Uint8Array(128);
+  function syncBridgeTelemetry() {
+    if (!bridgeViz) return;
+    let fftBins = null;
+    if (gpuEqEngine && gpuEqEngine.running && gpuEqEngine.analyser) {
+      gpuEqEngine.analyser.getByteFrequencyData(bridgeFftBuf);
+      fftBins = bridgeFftBuf;
+    }
+    const activeSoftPresetBtn = document.querySelector('#soft-vc-preset-grid .vfx-variant-btn.active .vfx-var-name');
+    bridgeViz.updateState({
+      connected: Boolean(lastStatusObj?.connected),
+      model: lastStatusObj?.deviceInfo?.model || 'ZG01',
+      outMode: values[232] ? 'SP' : 'HP',
+      hdmiCh: values[258] ? 2 : 1,
+      micMuted: Boolean(values[1]),
+      p48v: Boolean(values[0]),
+      physMicPct: Math.round(((Number(values[40]) || 0) / 127) * 100),
+      gpuEqRunning: Boolean(gpuEqEngine && gpuEqEngine.running),
+      gpuEqPhase: gpuEqEngine?.mode || 'linear-fir',
+      gpuEqBypass: Boolean(gpuEqEngine?.fx?.bypass),
+      gpuEqWidth: Number(gpuEqEngine?.fx?.stereoWidth ?? 100),
+      gpuEqWarmth: Number(gpuEqEngine?.fx?.warmth ?? 0),
+      gpuEqSub: Number(gpuEqEngine?.fx?.subBass ?? 0),
+      gpuEqCrossfeed: Number(gpuEqEngine?.fx?.crossfeed ?? 0),
+      zgGameFxOn: Boolean(values[157]),
+      zgMonEqOn: Boolean(values[238]),
+      softVcRunning: Boolean(softVc && softVc.running && !softVc.testingLoop),
+      softVcPresetName: activeSoftPresetBtn?.textContent || '',
+      zgVfxOn: Boolean(values[44] || values[47] || values[59] || values[66] || values[76]),
+      fftBins,
+    });
+  }
+  setInterval(syncBridgeTelemetry, 180);
+  syncBridgeTelemetry();
+
+  // 2) トップページ・クイック音量零士メーター4連 (HP / SP / VOICE / GAME)
+  const quickKnobBindings = [
+    { id: 'qk-hp-vol', valId: 'qk-hp-val', addr: 233, label: 'HP 音量', def: 80 },
+    { id: 'qk-sp-vol', valId: 'qk-sp-val', addr: 234, label: 'SP 音量', def: 80 },
+    { id: 'qk-voice-vol', valId: 'qk-voice-val', addr: 235, label: '通話 VOICE', def: 88 },
+    { id: 'qk-game-vol', valId: 'qk-game-val', addr: 236, label: 'ゲーム GAME', def: 103 },
+  ];
+  for (const qk of quickKnobBindings) {
+    const inputEl = document.getElementById(qk.id);
+    const lblEl = document.getElementById(qk.valId);
+    if (!inputEl) continue;
+    inputEl.addEventListener('input', () => writeParam(qk.addr, Number(inputEl.value)));
+    bindAddress(qk.addr, (v) => {
+      const nv = Number(v) || 0;
+      inputEl.value = String(nv);
+      if (lblEl) lblEl.textContent = `${qk.label} (${Math.round((nv / 127) * 100)}%)`;
+    });
+    if (window.LeijiControls) {
+      window.LeijiControls.attachLeijiMeterKnob(inputEl, {
+        defaultValue: qk.def,
+        redZonePct: 0.82,
+        size: 88,
+        compact: true,
+        formatLcd: (v) => `${Math.round((v / 127) * 100)}%`,
+      });
+    }
+  }
+
+  // 3) アプリ全タブのフェーダー・スライダー・チェックボックスを松本零士物理計器へ一括昇華！
+  if (window.LeijiControls) {
+    window.LeijiControls.upgradeAllControls(document);
+  }
+
+  // 4) ワンクリック 10 パターン発進コマンドデッキ（新規 6 シーン＋既存 4 シーンの機関発進演出）
+  async function launchGpuEqPresetScene({ cardId, title, code, phase, presetName, eqPhaseMode, extraFx, hpOnly }) {
+    document.querySelectorAll('.scene-card').forEach((c) => c.classList.remove('active-scene'));
+    document.getElementById(cardId)?.classList.add('active-scene');
+    if (hpOnly) await writeParam(232, 0);
+    if (document.getElementById('chk-pb-gpu-autobypass')?.checked) {
+      await writeParam(157, 0);
+      await writeParam(238, 0);
+    }
+    const gpuTabBtn = document.querySelector('#pb-engine-switch .seg-btn[data-pb-engine="gpu"]');
+    if (gpuTabBtn) gpuTabBtn.click();
+    if (eqPhaseMode) {
+      const phBtn = document.querySelector(`#gpu-eq-phase-switch .seg-btn[data-eq-phase="${eqPhaseMode}"]`);
+      if (phBtn) phBtn.click();
+    }
+    const prBtns = Array.from(document.querySelectorAll('#gpu-eq-presets .vfx-variant-btn'));
+    const matchBtn = prBtns.find((b) => (b.textContent || '').includes(presetName));
+    if (matchBtn) matchBtn.click();
+    if (extraFx && gpuEqEngine) {
+      gpuEqEngine.setFx(extraFx);
+    }
+    if (gpuEqEngine && !gpuEqEngine.running) {
+      document.getElementById('btn-gpu-eq-toggle')?.click();
+    }
+    bridgeViz?.triggerLaunchSequence(title, code, phase);
+    showToast(`発進完了：${title}`);
+  }
+
+  document.getElementById('btn-scene-hifi')?.addEventListener('click', () => {
+    launchGpuEqPresetScene({
+      cardId: 'scene-card-hifi',
+      title: '極上 Hi-Fi 音楽鑑賞',
+      code: '// WAVE MOTION CORE : LINEAR-PHASE FIR 1024-TAP ENGAGED',
+      phase: 'cyan',
+      presetName: 'Hi-Fi Audiophile',
+      eqPhaseMode: 'linear-fir',
+    });
+  });
+
+  document.getElementById('btn-scene-fps')?.addEventListener('click', () => {
+    launchGpuEqPresetScene({
+      cardId: 'scene-card-fps',
+      title: 'FPS ガチ足音モード',
+      code: '// TACTICAL RADAR LOCK : MIN-PHASE FOOTSTEPS PRO',
+      phase: 'crimson',
+      presetName: 'FPS Footsteps Pro',
+      eqPhaseMode: 'min-phase',
+      hpOnly: true,
+    });
+  });
+
+  document.getElementById('btn-scene-cinema')?.addEventListener('click', () => {
+    launchGpuEqPresetScene({
+      cardId: 'scene-card-cinema',
+      title: '深夜シネマ / 小音量リッチ',
+      code: '// GALAXY NIGHT CRUISE : CROSSFEED + LOUDNESS',
+      phase: 'emerald',
+      presetName: 'Late Night Loudness',
+      eqPhaseMode: 'linear-fir',
+      extraFx: { crossfeed: 35 },
+      hpOnly: true,
+    });
+  });
+
+  document.getElementById('btn-scene-edm')?.addEventListener('click', () => {
+    launchGpuEqPresetScene({
+      cardId: 'scene-card-edm',
+      title: '重低音クラブ / EDM',
+      code: '// ENGINE OVERDRIVE : SUB-BASS HARMONIC 120%',
+      phase: 'amber',
+      presetName: 'Deep Sub-Bass',
+      eqPhaseMode: 'linear-fir',
+    });
+  });
+
+  document.getElementById('btn-scene-fukuyama')?.addEventListener('click', async () => {
+    const picker = document.getElementById('scene-vc-preset-picker');
+    if (picker) picker.value = 'fukuyama-radio';
+    document.getElementById('btn-scene-vc-call')?.click();
+    document.querySelectorAll('.scene-card').forEach((c) => c.classList.remove('active-scene'));
+    document.getElementById('scene-card-fukuyama')?.classList.add('active-scene');
+    bridgeViz?.triggerLaunchSequence('福山雅治風ボイチェン稼働', '// VOICE REACTOR : LATE-NIGHT RADIO IKEBO', 'magenta');
+  });
+
+  document.getElementById('btn-scene-reset-all')?.addEventListener('click', async () => {
+    document.querySelectorAll('.scene-card').forEach((c) => c.classList.remove('active-scene'));
+    document.getElementById('scene-card-reset-all')?.classList.add('active-scene');
+    if (gpuEqEngine && gpuEqEngine.running) {
+      document.getElementById('btn-gpu-eq-toggle')?.click();
+    }
+    if (softVc && softVc.running) {
+      document.getElementById('btn-soft-vc-toggle')?.click();
+    }
+    await writeParam(1, 0);
+    await writeParam(44, 0);
+    await writeParam(47, 0);
+    await writeParam(59, 0);
+    await writeParam(66, 0);
+    await writeParam(76, 0);
+    if (window.zg01?.winAudio?.setZg01Default) {
+      await window.zg01.winAudio.setZg01Default();
+    }
+    bridgeViz?.triggerLaunchSequence('通常状態へ完全復帰', '// ALL SYSTEMS NORMALIZED : ZG01 DIRECT', 'emerald');
+    showToast('全エフェクトを停止し、Windows 出力を スピーカー (Yamaha ZG01) へ戻しました');
+  });
+
+  document.getElementById('btn-scene-steam')?.addEventListener('click', () => {
+    bridgeViz?.triggerLaunchSequence('Steam / PC ゲーム配信', '// STREAM MATRIX : PC GAME + MIC + DISCORD', 'amber');
+  });
+  document.getElementById('btn-scene-console')?.addEventListener('click', () => {
+    bridgeViz?.triggerLaunchSequence('PS5 / Switch HDMI 配信', '// HDMI BRIDGE LINK : CONSOLE STREAM READY', 'cyan');
+  });
+  document.getElementById('btn-scene-daily')?.addEventListener('click', () => {
+    bridgeViz?.triggerLaunchSequence('普段使い・音楽 / 動画鑑賞', '// CRUISE MODE : PLAYBACK & MONITOR', 'emerald');
+  });
+  document.getElementById('btn-scene-vc-call')?.addEventListener('click', () => {
+    bridgeViz?.triggerLaunchSequence('ボイチェン通話モード', '// VOICE CHANGER LINK : CABLE INPUT ACTIVE', 'magenta');
+  });
+
+  // =========================================================================
+  // 自動アップデート（GitHub Releases）UI 連携
+  // =========================================================================
+  if (window.zg01?.updater) {
+    const btnCheckUpdate = document.getElementById('btn-check-update');
+    const ubBanner = document.getElementById('update-banner');
+    const ubMsg = document.getElementById('ub-msg');
+    const ubProg = document.getElementById('ub-progress');
+    const ubProgFill = document.getElementById('ub-progress-fill');
+    const btnUbAction = document.getElementById('btn-ub-action');
+    const btnUbRelease = document.getElementById('btn-ub-release');
+    const btnUbDismiss = document.getElementById('btn-ub-dismiss');
+    const updModal = document.getElementById('update-modal');
+    const updModalStatus = document.getElementById('upd-modal-status');
+    const updModalProg = document.getElementById('upd-modal-progress');
+    const updModalProgFill = document.getElementById('upd-modal-progress-fill');
+    const btnUpdManualCheck = document.getElementById('btn-upd-manual-check');
+    const btnUpdModalAction = document.getElementById('btn-upd-modal-action');
+    const btnUpdOpenReleases = document.getElementById('btn-upd-open-releases');
+    const btnUpdManualExe = document.getElementById('btn-upd-manual-exe');
+    const btnUpdModalClose = document.getElementById('btn-update-modal-close');
+
+    let latestUpdaterState = null;
+    let manualCheckRequested = false;
+
+    function renderUpdaterState(st) {
+      if (!st) return;
+      latestUpdaterState = st;
+      if (btnCheckUpdate) {
+        btnCheckUpdate.classList.toggle('has-update', st.status === 'available' || st.status === 'downloaded');
+        btnCheckUpdate.textContent = st.status === 'checking'
+          ? '確認中...'
+          : (st.status === 'available' || st.status === 'downloaded' ? `更新あり v${st.latestVersion}` : 'アップデート');
+      }
+
+      // モーダル内のステータス同期
+      if (updModalStatus) {
+        if (st.status === 'checking') {
+          updModalStatus.textContent = `現在 v${st.currentVersion} — GitHub Releases を確認中...`;
+          updModalProg?.classList.add('hidden');
+          btnUpdModalAction?.classList.add('hidden');
+        } else if (st.status === 'available') {
+          updModalStatus.textContent = `現在 v${st.currentVersion} → 新バージョン v${st.latestVersion} が利用可能です！`;
+          updModalProg?.classList.add('hidden');
+          if (btnUpdModalAction) {
+            btnUpdModalAction.classList.remove('hidden');
+            btnUpdModalAction.disabled = false;
+            btnUpdModalAction.textContent = st.downloadUrl ? '今すぐダウンロード＆更新' : 'ダウンロードページを開く';
+          }
+        } else if (st.status === 'downloading') {
+          updModalStatus.textContent = `v${st.latestVersion} をダウンロード中... (${st.progress || 0}%)`;
+          updModalProg?.classList.remove('hidden');
+          if (updModalProgFill) updModalProgFill.style.width = `${st.progress || 0}%`;
+          if (btnUpdModalAction) {
+            btnUpdModalAction.classList.remove('hidden');
+            btnUpdModalAction.disabled = true;
+            btnUpdModalAction.textContent = `取得中 ${st.progress || 0}%`;
+          }
+        } else if (st.status === 'downloaded') {
+          updModalStatus.textContent = `v${st.latestVersion} のダウンロード完了！再起動して上書きインストールできます。`;
+          updModalProg?.classList.remove('hidden');
+          if (updModalProgFill) updModalProgFill.style.width = '100%';
+          if (btnUpdModalAction) {
+            btnUpdModalAction.classList.remove('hidden');
+            btnUpdModalAction.disabled = false;
+            btnUpdModalAction.textContent = '再起動してインストール';
+          }
+        } else if (st.status === 'up-to-date') {
+          updModalStatus.textContent = `最新バージョンです（現在 v${st.currentVersion} / GitHub 公開最新 v${st.latestVersion || st.currentVersion}）`;
+          updModalProg?.classList.add('hidden');
+          btnUpdModalAction?.classList.add('hidden');
+        } else if (st.status === 'error') {
+          updModalStatus.textContent = `現在 v${st.currentVersion} — 確認エラー: ${st.error || 'オフラインまたは接続失敗'}`;
+          updModalProg?.classList.add('hidden');
+          btnUpdModalAction?.classList.add('hidden');
+        } else {
+          updModalStatus.textContent = `現在バージョン：v${st.currentVersion}（「今すぐ最新を手動確認」でオンライン確認できます）`;
+          updModalProg?.classList.add('hidden');
+          btnUpdModalAction?.classList.add('hidden');
+        }
+      }
+
+      if (st.status === 'available') {
+        ubBanner?.classList.remove('hidden');
+        ubProg?.classList.add('hidden');
+        if (ubMsg) ubMsg.textContent = `新バージョン v${st.latestVersion} が公開されています（現在 v${st.currentVersion}）`;
+        if (btnUbAction) {
+          btnUbAction.disabled = false;
+          btnUbAction.textContent = st.downloadUrl ? '今すぐダウンロード＆更新' : 'ダウンロードページを開く';
+        }
+      } else if (st.status === 'downloading') {
+        ubBanner?.classList.remove('hidden');
+        ubProg?.classList.remove('hidden');
+        if (ubProgFill) ubProgFill.style.width = `${st.progress || 0}%`;
+        if (ubMsg) ubMsg.textContent = `v${st.latestVersion} をダウンロード中... (${st.progress || 0}%)`;
+        if (btnUbAction) {
+          btnUbAction.disabled = true;
+          btnUbAction.textContent = `取得中 ${st.progress || 0}%`;
+        }
+      } else if (st.status === 'downloaded') {
+        ubBanner?.classList.remove('hidden');
+        ubProg?.classList.remove('hidden');
+        if (ubProgFill) ubProgFill.style.width = '100%';
+        if (ubMsg) ubMsg.textContent = `v${st.latestVersion} の準備が完了しました。再起動して上書きインストールします。`;
+        if (btnUbAction) {
+          btnUbAction.disabled = false;
+          btnUbAction.textContent = '再起動してインストール';
+        }
+      } else if (st.status === 'up-to-date') {
+        ubBanner?.classList.add('hidden');
+        if (manualCheckRequested) {
+          manualCheckRequested = false;
+          showToast(`最新バージョンです (現在 v${st.currentVersion} / 公開最新 v${st.latestVersion || st.currentVersion})`);
+        }
+      } else if (st.status === 'error') {
+        if (manualCheckRequested || !ubBanner?.classList.contains('hidden')) {
+          manualCheckRequested = false;
+          showToast(`アップデート確認エラー: ${st.error || 'ネットワークを確認してください'}`);
+        }
+        if (btnUbAction) btnUbAction.disabled = false;
+      }
+    }
+
+    window.zg01.updater.onState(renderUpdaterState);
+    window.zg01.updater.getState().then(renderUpdaterState);
+
+    const runUpdatePrimaryAction = async () => {
+      if (!latestUpdaterState) return;
+      if (latestUpdaterState.status === 'downloaded') {
+        const res = await window.zg01.updater.install();
+        if (!res?.ok) showToast(`インストール起動失敗: ${res?.error || ''}`);
+      } else if (latestUpdaterState.downloadUrl) {
+        await window.zg01.updater.download();
+      } else if (latestUpdaterState.releaseUrl) {
+        window.zg01.openExternal(latestUpdaterState.releaseUrl);
+      }
+    };
+
+    btnCheckUpdate?.addEventListener('click', () => {
+      updModal?.classList.remove('hidden');
+      window.zg01.updater.getState().then(renderUpdaterState);
+    });
+    btnUpdModalClose?.addEventListener('click', () => updModal?.classList.add('hidden'));
+    updModal?.addEventListener('click', (e) => {
+      if (e.target === updModal) updModal.classList.add('hidden');
+    });
+
+    btnUpdManualCheck?.addEventListener('click', async () => {
+      manualCheckRequested = true;
+      await window.zg01.updater.check();
+    });
+    btnUpdModalAction?.addEventListener('click', runUpdatePrimaryAction);
+    btnUbAction?.addEventListener('click', runUpdatePrimaryAction);
+
+    btnUpdOpenReleases?.addEventListener('click', () => {
+      window.zg01.openExternal(latestUpdaterState?.releaseUrl || 'https://github.com/pfutoz/zg01-studio-controller/releases');
+    });
+
+    btnUpdManualExe?.addEventListener('click', async () => {
+      const res = await window.zg01.updater.installManualExe();
+      if (!res?.ok && !res?.canceled) {
+        showToast(`手動アップデート起動エラー: ${res?.error || ''}`);
+      }
+    });
+
+    btnUbRelease?.addEventListener('click', () => {
+      if (latestUpdaterState?.releaseUrl) {
+        window.zg01.openExternal(latestUpdaterState.releaseUrl);
+      }
+    });
+
+    btnUbDismiss?.addEventListener('click', () => {
+      ubBanner?.classList.add('hidden');
+    });
+  }
 })();

@@ -896,7 +896,7 @@ input[type="range"].h-slider {
 /* Toast */
 .toast {
   position: fixed;
-  bottom: 18px;
+  bottom: 62px;
   right: 18px;
   background: #1e293b;
   border: 1px solid var(--cyan);
@@ -905,7 +905,8 @@ input[type="range"].h-slider {
   border-radius: 8px;
   font-size: 12.5px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  z-index: 100;
+  z-index: 950;
+  pointer-events: none;
 }
 
 /* Quick Setup Scene Cards */
@@ -2199,6 +2200,604 @@ input[type="range"].h-slider {
   color: var(--cyan);
 }
 
+.vfx-rec-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+}
+
+.vfx-rec-left,
+.vfx-rec-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vfx-rec-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.vfx-rec-src-badge {
+  font-size: 10.5px;
+  color: var(--cyan);
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-weight: 700;
+}
+
+.soft-vc-panel.hidden {
+  display: none;
+}
+
+.soft-vc-io-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  gap: 8px;
+  align-items: end;
+  background: #0d121c;
+  border: 1px solid #222e44;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.soft-vc-sliders-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+  background: #0d121c;
+  border: 1px solid #222e44;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+@media (max-width: 980px) {
+  .soft-vc-io-grid,
+  .soft-vc-sliders-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gpu-eq-panel.hidden,
+#zg-pb-dsp-container.hidden {
+  display: none;
+}
+
+.gpu-eq-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #0d121c;
+  border: 1px solid #222e44;
+  border-radius: 8px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+}
+
+.gpu-flt-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gpu-flt-slider {
+  width: 96px;
+}
+
+.gpu-flt-val {
+  min-width: 52px;
+  font-size: 11px;
+  color: var(--cyan);
+}
+
+.gpu-ab-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.gpu-live-meters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gpu-m-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.gpu-eq-canvas-wrap {
+  width: 100%;
+  height: 230px;
+  background: #080c14;
+  border: 1px solid #223047;
+  border-radius: 9px;
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.gpu-eq-canvas-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.gpu-eq-canvas-hint {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin: 5px 0 10px;
+  text-align: center;
+}
+
+.gpu-eq-fx-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  background: #0d121c;
+  border: 1px solid #222e44;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+@media (max-width: 980px) {
+  .gpu-eq-fx-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Shazam-style Song Recognition Modal */
+.song-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 9, 15, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 900;
+  padding: 16px;
+}
+
+.song-modal-backdrop.hidden {
+  display: none;
+}
+
+.song-modal-card {
+  width: 100%;
+  max-width: 620px;
+  max-height: 86vh;
+  background: #111622;
+  border: 1px solid #2b3a55;
+  border-radius: 14px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.65);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.song-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.song-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.song-modal-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.song-modal-title h3 {
+  font-size: 14.5px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.song-modal-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.song-modal-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.song-listen-btn {
+  padding: 8px 16px;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.song-progress-wrap {
+  background: #0b0f18;
+  border: 1px solid #223047;
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+
+.song-progress-wrap.hidden {
+  display: none;
+}
+
+.song-progress-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  margin-bottom: 6px;
+  color: var(--cyan);
+}
+
+.song-progress-track {
+  width: 100%;
+  height: 7px;
+  background: #172030;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.song-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #0ea5e9, #34d399);
+  transition: width 0.1s linear;
+}
+
+.song-result-card {
+  display: flex;
+  gap: 14px;
+  background: linear-gradient(135deg, #131c2e, #0e1420);
+  border: 1px solid #2d4266;
+  border-radius: 10px;
+  padding: 12px;
+  align-items: center;
+}
+
+.song-result-card.hidden {
+  display: none;
+}
+
+.song-cover {
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.song-result-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.song-res-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #fff;
+  word-break: break-word;
+}
+
+.song-res-artist {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cyan);
+}
+
+.song-res-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.song-res-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.btn-amazon-music {
+  background: linear-gradient(135deg, #00a8e1, #0077b6);
+  border: 1px solid #38bdf8;
+  color: #fff;
+  font-weight: 800;
+}
+
+.btn-amazon-music:hover {
+  filter: brightness(1.12);
+}
+
+.song-history-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.song-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.song-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.song-history-empty {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 10px;
+  text-align: center;
+  background: #0c1018;
+  border-radius: 7px;
+  border: 1px dashed #222e44;
+}
+
+.song-history-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  background: #0e1420;
+  border: 1px solid #202c40;
+  border-radius: 8px;
+}
+
+.song-hist-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 5px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.song-hist-placeholder {
+  background: #1a2436;
+  color: var(--cyan);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+}
+
+.song-hist-info {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.song-hist-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-hist-artist {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-hist-actions {
+  display: flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.btn-amazon-mini {
+  background: rgba(0, 168, 225, 0.16);
+  border-color: rgba(0, 168, 225, 0.5);
+  color: #38bdf8;
+  font-weight: 700;
+}
+
+/* Windows Default Audio IN/OUT Bar */
+.win-audio-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  margin-bottom: 10px;
+}
+
+.win-audio-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.win-audio-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.win-audio-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.win-audio-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.win-audio-field select {
+  max-width: 240px;
+}
+
+/* ? Quick Help Modal Styles */
+.btn-help-q {
+  width: 28px;
+  padding: 4px 0 !important;
+  text-align: center;
+  font-weight: 900;
+  border-color: rgba(245, 158, 11, 0.55) !important;
+  color: #fbbf24 !important;
+}
+
+.btn-help-q-mini {
+  border-color: rgba(245, 158, 11, 0.55) !important;
+  color: #fbbf24 !important;
+  font-weight: 700;
+}
+
+.help-modal-card {
+  max-width: 720px;
+}
+
+.help-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.help-pane.hidden {
+  display: none;
+}
+
+.help-box {
+  background: #0d1320;
+  border: 1px solid #223047;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.help-box-accent {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(14, 24, 40, 0.9);
+}
+
+.help-box h4 {
+  font-size: 12.5px;
+  color: var(--cyan);
+  margin-bottom: 5px;
+}
+
+.help-flow {
+  background: #080c14;
+  border: 1px solid #1d293d;
+  border-radius: 6px;
+  padding: 6px 9px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  color: #e2e8f0;
+}
+
+.help-box ul {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--muted);
+}
+
+.help-box strong {
+  color: #fff;
+}
+
+.help-box code,
+.help-warn code,
+.help-table code {
+  background: #172033;
+  color: #38bdf8;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.help-warn {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.help-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.help-table th,
+.help-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.help-table th {
+  color: var(--muted);
+  font-size: 10.5px;
+  background: #0b1019;
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
@@ -2213,4 +2812,1226 @@ input[type="range"].h-slider {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #3a4a68;
+}
+
+
+/* =========================================================================
+   松本零士風「波動音響艦橋（LEIJI BRIDGE）＆ 零士メーター」全面スタイル
+   ========================================================================= */
+
+/* STD モード時はカスタム計器を隠して標準 UI をそのまま利用 */
+body:not(.theme-bridge) .leiji-knob-unit,
+body:not(.theme-bridge) .leiji-throttle-unit,
+body:not(.theme-bridge) .leiji-thrust-fader,
+body:not(.theme-bridge) .leiji-pbar,
+body:not(.theme-bridge) .leiji-toggle-switch {
+  display: none !important;
+}
+
+/* BRIDGE モード時はネイティブのスライダー＆四角チェックボックスを完全撤去 */
+body.theme-bridge .leiji-native-hidden {
+  display: none !important;
+}
+body.theme-bridge .leiji-native-chk-hidden {
+  position: absolute !important;
+  opacity: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 位相照明カラー変数 */
+body.theme-bridge {
+  --bridge-accent: #ffb020;
+  --bridge-accent-2: #38e8ff;
+  --bridge-glow: rgba(255, 176, 32, 0.35);
+  --bridge-steel-1: #1a232e;
+  --bridge-steel-2: #0f161f;
+  --bridge-rivet: #475569;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 176, 32, 0.08), transparent 55%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 3px),
+    #090e14;
+}
+body.theme-bridge[data-bridge-phase="cyan"] {
+  --bridge-accent: #38e8ff;
+  --bridge-accent-2: #fbbf24;
+  --bridge-glow: rgba(56, 232, 255, 0.36);
+}
+body.theme-bridge[data-bridge-phase="crimson"] {
+  --bridge-accent: #ff4d4f;
+  --bridge-accent-2: #ffb020;
+  --bridge-glow: rgba(255, 77, 79, 0.38);
+}
+body.theme-bridge[data-bridge-phase="magenta"] {
+  --bridge-accent: #e879f9;
+  --bridge-accent-2: #38e8ff;
+  --bridge-glow: rgba(232, 121, 249, 0.36);
+}
+body.theme-bridge[data-bridge-phase="emerald"] {
+  --bridge-accent: #34d399;
+  --bridge-accent-2: #fbbf24;
+  --bridge-glow: rgba(52, 211, 153, 0.35);
+}
+
+/* 艦橋ヘッダー・装甲パネル（リベット＆金属面取り） */
+body.theme-bridge .topbar {
+  background: linear-gradient(180deg, #1b2430 0%, #0d131b 100%);
+  border-bottom: 2px solid rgba(255, 176, 32, 0.28);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+body.theme-bridge .brand-title {
+  color: var(--bridge-accent);
+  text-shadow: 0 0 10px var(--bridge-glow);
+  letter-spacing: 0.1em;
+}
+body.theme-bridge .tab {
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: linear-gradient(180deg, #18222e, #0e151e);
+  border-radius: 4px;
+  font-weight: 700;
+}
+body.theme-bridge .tab.active {
+  color: #0b1118;
+  background: linear-gradient(180deg, var(--bridge-accent), color-mix(in srgb, var(--bridge-accent) 72%, #000));
+  border-color: var(--bridge-accent);
+  box-shadow: 0 0 14px var(--bridge-glow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+body.theme-bridge .panel {
+  position: relative;
+  background:
+    radial-gradient(circle at 9px 9px, #526173 0, #232f3d 2.5px, transparent 3px),
+    radial-gradient(circle at calc(100% - 9px) 9px, #526173 0, #232f3d 2.5px, transparent 3px),
+    radial-gradient(circle at 9px calc(100% - 9px), #526173 0, #232f3d 2.5px, transparent 3px),
+    radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), #526173 0, #232f3d 2.5px, transparent 3px),
+    linear-gradient(180deg, var(--bridge-steel-1) 0%, var(--bridge-steel-2) 100%);
+  border: 1.5px solid #2c3b4d;
+  border-top-color: #3d5066;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+body.theme-bridge .panel-header h2 {
+  color: #f1f5f9;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+body.theme-bridge .badge {
+  background: rgba(10, 16, 24, 0.85);
+  color: var(--bridge-accent);
+  border: 1px solid color-mix(in srgb, var(--bridge-accent) 55%, transparent);
+  box-shadow: inset 0 0 6px var(--bridge-glow);
+}
+
+/* メカニカル・ロッカー配列 (seg-switch) */
+body.theme-bridge .seg-switch {
+  background: #0a1017;
+  border: 1.5px solid #334457;
+  border-radius: 5px;
+  padding: 2px;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.75);
+}
+body.theme-bridge .seg-btn {
+  position: relative;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #1d2734, #111822);
+  color: #94a3b8;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  transition: transform 0.08s ease, box-shadow 0.15s ease;
+}
+body.theme-bridge .seg-btn:active {
+  transform: translateY(1px);
+}
+body.theme-bridge .seg-btn.active {
+  color: #fff;
+  background: linear-gradient(180deg, #2b3a4d, #192431);
+  border-color: var(--bridge-accent);
+  box-shadow: 0 0 10px var(--bridge-glow), inset 0 -2.5px 0 var(--bridge-accent);
+}
+
+/* 黄黒警戒ストライプ付き 波動機関イグニッション・トリガーボタン */
+body.theme-bridge .btn-ignition {
+  position: relative;
+  border: 2px solid #eab308 !important;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(234, 179, 8, 0.22) 0px,
+      rgba(234, 179, 8, 0.22) 6px,
+      rgba(15, 23, 42, 0.88) 6px,
+      rgba(15, 23, 42, 0.88) 12px
+    ) !important;
+  color: #fef3c7 !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 3px #000;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+body.theme-bridge .btn-ignition.active,
+body.theme-bridge .btn-ignition.btn-danger-toggle.active {
+  border-color: #ff4d4f !important;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(255, 77, 79, 0.85), rgba(153, 27, 27, 0.92)) !important;
+  color: #fff !important;
+  box-shadow: 0 0 16px rgba(255, 77, 79, 0.65), inset 0 0 8px rgba(255, 255, 255, 0.35) !important;
+  animation: ignitionPulse 1.4s ease-in-out infinite;
+}
+body.theme-bridge .btn-ignition.btn-amber-toggle.active {
+  border-color: #ffb020 !important;
+  background: radial-gradient(circle at 50% 40%, rgba(245, 158, 11, 0.9), rgba(146, 64, 14, 0.95)) !important;
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.65), inset 0 0 8px rgba(255, 255, 255, 0.35) !important;
+}
+@keyframes ignitionPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.18); }
+}
+
+/* =========================================================================
+   1. 伝説の「零士メーター」＆ 機関ロータリーダイヤル
+   ========================================================================= */
+.leiji-knob-unit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  user-select: none;
+  cursor: ns-resize;
+}
+.leiji-knob-svg {
+  display: block;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.65));
+  transition: transform 0.12s ease;
+}
+.leiji-knob-unit.dragging .leiji-knob-svg {
+  transform: scale(1.04);
+}
+.lm-plate {
+  fill: #18222e;
+  stroke: #3c4f66;
+  stroke-width: 1.5;
+}
+.lm-rivet {
+  fill: #64748b;
+  stroke: #0f172a;
+  stroke-width: 0.9;
+}
+.lm-bezel {
+  fill: #0c1219;
+  stroke: #4c6078;
+  stroke-width: 2.2;
+}
+.lm-face {
+  fill: #091017;
+  stroke: rgba(255, 176, 32, 0.22);
+  stroke-width: 1;
+}
+.lm-arc-bg {
+  fill: none;
+  stroke: #1e2d3d;
+  stroke-width: 4.5;
+  stroke-linecap: butt;
+}
+.lm-arc-red {
+  fill: none;
+  stroke: rgba(239, 68, 68, 0.35);
+  stroke-width: 4.5;
+}
+.lm-arc-val {
+  fill: none;
+  stroke: var(--bridge-accent, #ffb020);
+  stroke-width: 4.5;
+  filter: drop-shadow(0 0 3px var(--bridge-accent, #ffb020));
+}
+.leiji-knob-unit.overdrive .lm-arc-val {
+  stroke: #ff4d4f;
+  filter: drop-shadow(0 0 5px #ff4d4f);
+}
+.lm-tick {
+  stroke: #94a3b8;
+  stroke-width: 1;
+  opacity: 0.65;
+}
+.lm-tick.major {
+  stroke: #fef3c7;
+  stroke-width: 1.5;
+  opacity: 0.92;
+}
+.lm-tick.red {
+  stroke: #ff4d4f;
+  opacity: 0.95;
+}
+.lm-cap-outer {
+  fill: #263344;
+  stroke: #64748b;
+  stroke-width: 1.4;
+}
+.lm-cap-inner {
+  fill: #131c26;
+  stroke: #334155;
+  stroke-width: 1;
+}
+.lm-needle {
+  fill: #ff4433;
+  filter: drop-shadow(0 0 3px rgba(255, 68, 51, 0.85));
+}
+.lm-needle-hub {
+  fill: #cbd5e1;
+  stroke: #1e293b;
+  stroke-width: 1.4;
+}
+.lm-lcd-box {
+  fill: #04090d;
+  stroke: #334155;
+  stroke-width: 0.9;
+}
+.lm-lcd-text {
+  fill: #fef3c7;
+  font-family: Consolas, 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+}
+.lm-warn-led {
+  fill: #2a1416;
+  stroke: #475569;
+  stroke-width: 0.9;
+}
+.lm-warn-led.lit {
+  fill: #ff3b30;
+  filter: drop-shadow(0 0 5px #ff3b30);
+  animation: ignitionPulse 0.7s ease-in-out infinite;
+}
+
+/* GPU EQ / Soft VC 内のノブカード整列 */
+body.theme-bridge .param-row.leiji-knob-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(8, 14, 21, 0.65);
+  border: 1px solid #263547;
+  border-radius: 7px;
+  padding: 6px 6px 8px;
+}
+body.theme-bridge .param-row.leiji-knob-card .param-row-head {
+  width: 100%;
+  margin-bottom: 4px;
+  justify-content: space-between;
+}
+body.theme-bridge .param-row.leiji-knob-card .param-label {
+  font-size: 11px;
+}
+
+/* =========================================================================
+   2. 波動機関「T字スラストレバー」（ミキサー縦フェーダー置換）
+   ========================================================================= */
+.leiji-thrust-fader {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 5px;
+  width: 64px;
+  height: 170px;
+  user-select: none;
+  padding: 6px 2px;
+}
+.lt-scale {
+  position: relative;
+  width: 8px;
+  height: 100%;
+}
+.lt-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: rgba(148, 163, 184, 0.45);
+}
+.lt-tick.zero-db {
+  height: 2.5px;
+  background: #ffb020;
+  box-shadow: 0 0 5px #ffb020;
+}
+.lt-track {
+  position: relative;
+  width: 34px;
+  height: 100%;
+  background: linear-gradient(90deg, #060a0f, #111a24 50%, #060a0f);
+  border: 1.5px solid #3c4f66;
+  border-radius: 5px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9);
+  cursor: ns-resize;
+}
+.lt-glass-tube {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 6px;
+  bottom: 6px;
+  background: #04080c;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid #1e2d3d;
+}
+.lt-plasma-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 50%;
+  background: linear-gradient(0deg, #0284c7, var(--bridge-accent, #ffb020) 75%, #fef08a 100%);
+  box-shadow: 0 0 10px var(--bridge-glow);
+  transition: height 0.04s linear;
+}
+.leiji-thrust-fader.overdrive .lt-plasma-fill {
+  background: linear-gradient(0deg, #f59e0b, #ff4d4f 75%, #fecaca 100%);
+}
+.lt-slot {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  bottom: 6px;
+  width: 4px;
+  transform: translateX(-50%);
+  background: #020408;
+  border-radius: 2px;
+}
+.lt-handle {
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  height: 24px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #64748b 0%, #334155 28%, #1e293b 52%, #334155 78%, #0f172a 100%);
+  border: 1.5px solid #94a3b8;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 3px 4px;
+  pointer-events: none;
+}
+.lt-handle-grip {
+  height: 2px;
+  background: rgba(15, 23, 42, 0.75);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+.lt-handle-slit {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bridge-accent, #ffb020);
+  box-shadow: 0 0 8px var(--bridge-accent, #ffb020);
+}
+.leiji-thrust-fader.dragging .lt-handle {
+  border-color: var(--bridge-accent, #ffb020);
+  box-shadow: 0 0 12px var(--bridge-glow);
+}
+.lt-lock-shutter {
+  display: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(234, 179, 8, 0.28) 0px,
+    rgba(234, 179, 8, 0.28) 7px,
+    rgba(15, 23, 42, 0.88) 7px,
+    rgba(15, 23, 42, 0.88) 14px
+  );
+  border: 1.5px solid #eab308;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.lt-lock-shutter span {
+  background: #0f172a;
+  color: #fde047;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 3px;
+  border: 1px solid #eab308;
+  letter-spacing: 0.08em;
+}
+.channel-strip.hw-locked .lt-lock-shutter {
+  display: flex;
+}
+
+/* =========================================================================
+   3. 真空管・圧力バーゲージ（横スライダー全般置換）
+   ========================================================================= */
+.leiji-pbar {
+  width: 100%;
+  min-width: 84px;
+  padding: 3px 0;
+  user-select: none;
+}
+.lp-bezel {
+  position: relative;
+  height: 16px;
+  background: #060b10;
+  border: 1.5px solid #3b4f66;
+  border-radius: 4px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+  cursor: ew-resize;
+  overflow: visible;
+}
+.lp-cells {
+  position: absolute;
+  inset: 2px;
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  gap: 1.5px;
+  pointer-events: none;
+}
+.lp-cell {
+  background: #141f2b;
+  border-radius: 1px;
+}
+.lp-cell.lit {
+  background: var(--bridge-accent, #ffb020);
+  box-shadow: 0 0 4px var(--bridge-glow);
+}
+.lp-cell.red.lit {
+  background: #ff4d4f;
+  box-shadow: 0 0 5px rgba(255, 77, 79, 0.7);
+}
+.lp-fill {
+  display: none;
+}
+.lp-cursor {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 10px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #e2e8f0, #64748b 50%, #1e293b);
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+.leiji-pbar.dragging .lp-cursor {
+  border-color: var(--bridge-accent, #ffb020);
+  box-shadow: 0 0 8px var(--bridge-accent, #ffb020);
+}
+
+/* =========================================================================
+   4. 六角ナット固定・アルミ金属トグルスイッチ ＆ 宝石カットガラス電球ランプ
+   ========================================================================= */
+.leiji-toggle-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+  cursor: pointer;
+  margin-right: 4px;
+}
+.ltg-plate {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 30px;
+  height: 16px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #0b1118, #1c2836);
+  border: 1.5px solid #475569;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+.ltg-hex {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%) rotate(30deg);
+  background: #475569;
+  border: 1px solid #94a3b8;
+  border-radius: 2px;
+}
+.ltg-bat {
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  width: 13px;
+  height: 10px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f8fafc 0%, #94a3b8 55%, #475569 100%);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
+  transition: left 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.leiji-toggle-switch.on .ltg-bat {
+  left: 13px;
+  background: linear-gradient(180deg, #fef3c7 0%, var(--bridge-accent, #ffb020) 60%, #92400e 100%);
+  border-color: #fef3c7;
+}
+.ltg-lamp {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #334155, #0f172a 75%);
+  border: 1.5px solid #64748b;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
+  transition: all 0.15s ease;
+}
+.leiji-toggle-switch.on .ltg-lamp {
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #34d399 42%, #059669 100%);
+  border-color: #a7f3d0;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.85), inset 0 1px 2px rgba(255, 255, 255, 0.8);
+}
+
+/* =========================================================================
+   5. トップページ中央：CRT 艦橋レーダー ＆ 光流体配管 ＆ 日本語電光掲示板
+   ========================================================================= */
+.bridge-radar-panel {
+  padding: 12px 14px !important;
+  margin-bottom: 10px;
+}
+.bridge-cockpit {
+  display: grid;
+  grid-template-columns: 1fr 276px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+@media (max-width: 1020px) {
+  .bridge-cockpit {
+    grid-template-columns: 1fr;
+  }
+}
+.bridge-wing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bridge-wing-title {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--bridge-accent, #ffb020);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  padding-bottom: 4px;
+}
+.pipe-chain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pipe-node {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #16212e, #0c131c);
+  border: 1.5px solid #2d3e52;
+  color: #e2e8f0;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+.pipe-node:hover {
+  border-color: var(--bridge-accent, #ffb020);
+  box-shadow: 0 0 12px var(--bridge-glow);
+  transform: translateY(-1px);
+}
+.pn-led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #334155;
+  flex-shrink: 0;
+}
+.pn-led.on {
+  background: radial-gradient(circle at 35% 35%, #fff, #34d399 45%, #059669);
+  box-shadow: 0 0 7px rgba(52, 211, 153, 0.9);
+}
+.pn-led.danger {
+  background: radial-gradient(circle at 35% 35%, #fff, #ff4d4f 45%, #991b1b);
+  box-shadow: 0 0 8px rgba(255, 77, 79, 0.95);
+}
+.pn-code {
+  font-family: Consolas, monospace;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--bridge-accent, #ffb020);
+  background: rgba(0, 0, 0, 0.45);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+.pn-name {
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 光流体エネルギー配管 */
+.pipe-tube {
+  position: relative;
+  width: 34px;
+  height: 8px;
+  border-radius: 4px;
+  background: #070d14;
+  border: 1px solid #334155;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.pipe-flow {
+  position: absolute;
+  inset: 0;
+  opacity: 0.18;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 6px,
+    var(--bridge-accent, #ffb020) 6px,
+    var(--bridge-accent, #ffb020) 14px
+  );
+  background-size: 28px 100%;
+}
+.pipe-tube.active .pipe-flow {
+  opacity: var(--pipe-intensity, 0.85);
+  animation: leijiPipeFlow 0.75s linear infinite;
+  box-shadow: 0 0 8px var(--bridge-accent, #ffb020);
+}
+.pipe-tube.sealed {
+  border-color: #ef4444;
+}
+.pipe-tube.sealed .pipe-flow {
+  opacity: 0.65;
+  background: repeating-linear-gradient(-45deg, #ef4444 0 4px, #111 4px 8px);
+  animation: none;
+}
+@keyframes leijiPipeFlow {
+  from { background-position: 0 0; }
+  to { background-position: 28px 0; }
+}
+
+/* 中央 CRT 艦橋レーダースコープ筐体 */
+.bridge-crt-bezel {
+  position: relative;
+  background: linear-gradient(180deg, #253242, #121a24);
+  border: 2px solid #485d75;
+  border-radius: 16px;
+  padding: 8px 10px 7px;
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.1), 0 8px 22px rgba(0, 0, 0, 0.65);
+}
+.bridge-crt-bezel .rivet {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #94a3b8, #1e293b);
+  border: 1px solid #0f172a;
+}
+.bridge-crt-bezel .rivet.tl { top: 6px; left: 6px; }
+.bridge-crt-bezel .rivet.tr { top: 6px; right: 6px; }
+.bridge-crt-bezel .rivet.bl { bottom: 6px; left: 6px; }
+.bridge-crt-bezel .rivet.br { bottom: 6px; right: 6px; }
+
+.crt-top-plate {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 5px;
+  padding: 0 10px;
+}
+.crt-tag {
+  font-family: Consolas, monospace;
+  font-size: 9px;
+  font-weight: 800;
+  color: #cbd5e1;
+  letter-spacing: 0.08em;
+}
+.crt-phase-tag {
+  font-family: Consolas, monospace;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--bridge-accent, #ffb020);
+}
+.crt-screen-frame {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 3px solid #080d12;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.95), 0 0 12px var(--bridge-glow);
+  background: #040b0e;
+}
+#bridge-radar-canvas {
+  display: block;
+  width: 100%;
+  height: 196px;
+}
+.crt-scanline-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.18) 0px,
+    rgba(0, 0, 0, 0.18) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+.crt-glass-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 30% 15%, rgba(255, 255, 255, 0.12), transparent 55%);
+}
+.crt-bottom-telemetry {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  padding: 0 8px;
+  font-family: Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+/* 右翼：零士ミニアナログ指針出力計 */
+.bridge-mini-meters {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+.mini-leiji-meter {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  background: #0b1118;
+  border: 1.5px solid #334457;
+  border-radius: 7px;
+  padding: 3px;
+}
+.mlm-bg {
+  fill: #070d13;
+  stroke: #334155;
+  stroke-width: 1;
+}
+.mlm-arc {
+  fill: none;
+  stroke: #fef3c7;
+  stroke-width: 2.2;
+  opacity: 0.7;
+}
+.mlm-arc-red {
+  fill: none;
+  stroke: #ff4d4f;
+  stroke-width: 2.6;
+}
+.mlm-needle {
+  stroke: #ff4433;
+  stroke-width: 2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px #ff4433);
+}
+.mlm-hub {
+  fill: #cbd5e1;
+  stroke: #0f172a;
+  stroke-width: 1;
+}
+.mlm-lbl {
+  fill: #94a3b8;
+  font-family: Consolas, monospace;
+  font-size: 7.5px;
+  font-weight: 800;
+}
+
+/* 日本語リアルタイム状態電光掲示板 */
+.bridge-status-ticker {
+  margin-top: 10px;
+  padding: 7px 11px;
+  border-radius: 6px;
+  background: #060b10;
+  border: 1px solid #2b3c4f;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+}
+@media (max-width: 900px) {
+  .bridge-status-ticker {
+    grid-template-columns: 1fr;
+  }
+}
+.ticker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.ticker-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.ticker-badge.pb {
+  background: rgba(56, 232, 255, 0.16);
+  color: #38e8ff;
+  border: 1px solid rgba(56, 232, 255, 0.45);
+}
+.ticker-badge.mic {
+  background: rgba(255, 176, 32, 0.16);
+  color: #ffb020;
+  border: 1px solid rgba(255, 176, 32, 0.45);
+}
+.ticker-text {
+  color: #f1f5f9;
+  font-weight: 600;
+}
+
+/* クイック音量零士メーター4連 ＆ Windows IN/OUT 並列バー */
+.bridge-quick-strip {
+  display: grid;
+  grid-template-columns: minmax(380px, 1.15fr) 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+  align-items: stretch;
+}
+@media (max-width: 1080px) {
+  .bridge-quick-strip {
+    grid-template-columns: 1fr;
+  }
+}
+.quick-knobs-panel {
+  padding: 10px 12px !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.qk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.qk-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--bridge-accent, #ffb020);
+  letter-spacing: 0.04em;
+}
+.quick-knobs-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 12px;
+}
+.qk-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  background: rgba(6, 11, 16, 0.55);
+  border: 1px solid #263547;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.qk-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+  text-align: left;
+}
+
+/* =========================================================================
+   水平「波動機関スロットル＆圧力計」（クリック一発移動＋横ドラッグ＋−/＋ボタン）
+   ========================================================================= */
+.leiji-throttle-unit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  user-select: none;
+}
+.lth-step-btn {
+  width: 22px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  border: 1.5px solid #475569;
+  background: linear-gradient(180deg, #273445, #111923);
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 4px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.12s, background 0.12s, transform 0.06s;
+}
+.lth-step-btn:hover {
+  border-color: var(--bridge-accent, #ffb020);
+  color: var(--bridge-accent, #ffb020);
+}
+.lth-step-btn:active {
+  transform: translateY(1px);
+  background: #0b1118;
+}
+.lth-housing {
+  flex: 1;
+  min-width: 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px 5px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #131c27, #0a1017);
+  border: 1.5px solid #35475c;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.8);
+}
+.lth-scale-row {
+  position: relative;
+  height: 7px;
+  display: flex;
+  align-items: flex-end;
+}
+.lth-ticks {
+  position: relative;
+  flex: 1;
+  height: 7px;
+}
+.lth-tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 4px;
+  background: rgba(148, 163, 184, 0.55);
+}
+.lth-tick.major {
+  height: 7px;
+  width: 1.5px;
+  background: #fef3c7;
+}
+.lth-tick.red {
+  background: #ff4d4f;
+}
+.lth-warn-led {
+  width: 7px;
+  height: 7px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: #2b1416;
+  border: 1px solid #475569;
+  flex-shrink: 0;
+}
+.lth-warn-led.lit {
+  background: radial-gradient(circle at 35% 35%, #fff, #ff3b30 45%, #991b1b);
+  border-color: #fca5a5;
+  box-shadow: 0 0 7px #ff3b30;
+  animation: ignitionPulse 0.7s ease-in-out infinite;
+}
+.lth-track {
+  position: relative;
+  height: 16px;
+  border-radius: 3px;
+  background: #04080c;
+  border: 1px solid #263547;
+  cursor: ew-resize;
+  overflow: visible;
+}
+.lth-redzone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: rgba(239, 68, 68, 0.18);
+  border-left: 1px solid rgba(255, 77, 79, 0.55);
+  pointer-events: none;
+}
+.lth-plasma {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 50%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #0284c7, var(--bridge-accent, #ffb020) 75%, #fef08a);
+  box-shadow: 0 0 8px var(--bridge-glow);
+  pointer-events: none;
+}
+.leiji-throttle-unit.overdrive .lth-plasma {
+  background: linear-gradient(90deg, #f59e0b, #ff4d4f 78%, #fecaca);
+  box-shadow: 0 0 9px rgba(255, 77, 79, 0.65);
+}
+.lth-handle {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 16px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #94a3b8 0%, #475569 32%, #1e293b 55%, #334155 82%, #0f172a 100%);
+  border: 1.5px solid #cbd5e1;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.lth-handle-slit {
+  width: 3px;
+  height: 12px;
+  border-radius: 1.5px;
+  background: #ff4433;
+  box-shadow: 0 0 6px #ff4433;
+}
+.leiji-throttle-unit.dragging .lth-handle {
+  border-color: var(--bridge-accent, #ffb020);
+  box-shadow: 0 0 10px var(--bridge-glow);
+}
+
+/* 10 パターン発進コマンドカード色分け */
+body.theme-bridge .scene-card {
+  background: linear-gradient(180deg, #16202c, #0c121b);
+  border: 1.5px solid #2c3d52;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+}
+body.theme-bridge .scene-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--bridge-accent, #ffb020);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 0 12px var(--bridge-glow);
+}
+body.theme-bridge .scene-card.active-scene {
+  border-color: var(--bridge-accent, #ffb020);
+  box-shadow: 0 0 18px var(--bridge-glow), inset 0 0 14px rgba(255, 176, 32, 0.08);
+}
+body.theme-bridge .scene-tone-cyan .scene-apply-btn {
+  background: linear-gradient(180deg, #0ea5e9, #0369a1);
+}
+body.theme-bridge .scene-tone-crimson .scene-apply-btn {
+  background: linear-gradient(180deg, #ef4444, #991b1b);
+}
+body.theme-bridge .scene-tone-emerald .scene-apply-btn {
+  background: linear-gradient(180deg, #10b981, #047857);
+}
+body.theme-bridge .scene-tone-amber .scene-apply-btn {
+  background: linear-gradient(180deg, #f59e0b, #b45309);
+  color: #0b1118;
+}
+body.theme-bridge .scene-tone-magenta .scene-apply-btn {
+  background: linear-gradient(180deg, #c026d3, #701a75);
+}
+body.theme-bridge .scene-tone-safe .scene-apply-btn {
+  background: linear-gradient(180deg, #22c55e, #15803d);
+}
+
+/* 機関始動・位相シフト覚醒フラッシュオーバーレイ（操作を邪魔しない pointer-events: none） */
+.bridge-launch-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(255, 176, 32, 0.14), rgba(5, 10, 16, 0.58));
+  transition: opacity 0.4s ease;
+  opacity: 1;
+}
+.bridge-launch-overlay.hidden {
+  display: none;
+}
+.bridge-launch-overlay.fade-out {
+  opacity: 0;
+}
+.blo-box {
+  padding: 16px 34px;
+  border-top: 2px solid var(--bridge-accent, #ffb020);
+  border-bottom: 2px solid var(--bridge-accent, #ffb020);
+  background: rgba(8, 14, 22, 0.88);
+  text-align: center;
+  box-shadow: 0 0 32px var(--bridge-glow);
+}
+.blo-code {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--bridge-accent, #ffb020);
+  margin-bottom: 4px;
+}
+.blo-title {
+  font-size: 20px;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 12px var(--bridge-glow);
+}
+
+
+/* =========================================================================
+   自動アップデート通知バー ＆ 更新確認ボタン
+   ========================================================================= */
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 14px;
+  background: linear-gradient(90deg, rgba(14, 165, 233, 0.18), rgba(255, 176, 32, 0.14));
+  border-bottom: 1.5px solid rgba(56, 232, 255, 0.45);
+  font-size: 12px;
+}
+.update-banner.hidden {
+  display: none;
+}
+.ub-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.ub-badge {
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: #0284c7;
+  color: #fff;
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+}
+.ub-msg {
+  color: #f8fafc;
+  font-weight: 700;
+}
+.ub-progress {
+  width: 140px;
+  height: 8px;
+  border-radius: 99px;
+  background: #0b1118;
+  border: 1px solid #334155;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.ub-progress.hidden {
+  display: none;
+}
+.ub-progress-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #34d399);
+  transition: width 0.15s ease;
+}
+.ub-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+#btn-check-update.has-update {
+  border-color: #38e8ff !important;
+  color: #38e8ff !important;
+  box-shadow: 0 0 10px rgba(56, 232, 255, 0.45);
 }

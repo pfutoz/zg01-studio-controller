@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZG01 / ZG02 Studio Controller — 総合マニュアル (HELP)</title>
+  <style>
+    :root {
+      --bg: #0a0e16;
+      --sidebar: #0e1420;
+      --card: #121a28;
+      --card2: #172133;
+      --border: #25334a;
+      --text: #e6edf7;
+      --muted: #93a4bd;
+      --cyan: #38bdf8;
+      --green: #34d399;
+      --amber: #f59e0b;
+      --red: #f43f5e;
+      --purple: #a78bfa;
+      --font: "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
+      --mono: "Cascadia Code", "Consolas", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 13.5px;
+      line-height: 1.65;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 265px;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    .side-brand {
+      padding: 16px 16px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .side-brand h1 {
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .side-brand .ver {
+      font-size: 10px;
+      font-family: var(--mono);
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--cyan);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 1px 6px;
+      border-radius: 99px;
+    }
+    .side-brand p {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .side-search {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .side-search input {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #090d14;
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+    }
+    .side-search input:focus { border-color: var(--cyan); }
+    .nav-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 12.5px;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    .nav-item:hover { background: #162033; color: #fff; }
+    .nav-item.active {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--cyan);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .nav-num {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: #172235;
+      color: var(--cyan);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* Main Content */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 32px 60px;
+      scroll-behavior: smooth;
+    }
+    .chapter {
+      max-width: 960px;
+      margin: 0 auto 36px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    .chapter.hidden { display: none; }
+    .ch-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ch-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff;
+    }
+    .ch-head h2 { font-size: 18px; font-weight: 800; color: #fff; }
+    h3 { font-size: 14.5px; color: var(--cyan); margin: 16px 0 8px; }
+    p { margin-bottom: 10px; color: #d5dfee; }
+    ul, ol { padding-left: 20px; margin-bottom: 12px; }
+    li { margin-bottom: 5px; color: #d5dfee; }
+    strong { color: #fff; }
+    code {
+      background: #1a2538;
+      color: var(--cyan);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    /* Screenshots & Diagrams */
+    .shot-wrap {
+      margin: 14px 0;
+      background: #080c14;
+      border: 1px solid #283852;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .shot-wrap img {
+      width: 100%;
+      display: block;
+      height: auto;
+    }
+    .shot-cap {
+      padding: 8px 12px;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: #0d1320;
+      border-top: 1px solid #1e2b40;
+    }
+    .svg-box {
+      margin: 14px 0;
+      background: #080c14;
+      border: 1px solid #283852;
+      border-radius: 10px;
+      padding: 14px;
+      overflow-x: auto;
+    }
+    .svg-box svg { width: 100%; height: auto; display: block; }
+
+    /* Callouts & Tables */
+    .tip {
+      background: rgba(52, 211, 153, 0.1);
+      border-left: 4px solid var(--green);
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin: 12px 0;
+      font-size: 12.5px;
+    }
+    .warn {
+      background: rgba(245, 158, 11, 0.12);
+      border-left: 4px solid var(--amber);
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin: 12px 0;
+      font-size: 12.5px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin: 12px 0;
+    }
+    @media (max-width: 780px) { .grid-2 { grid-template-columns: 1fr; } }
+    .mini-card {
+      background: var(--card2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+    .mini-card h4 { font-size: 13px; color: var(--cyan); margin-bottom: 6px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 12.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid #1f2c42;
+    }
+    th { background: #0c121e; color: var(--muted); font-size: 11.5px; }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0a0e16; }
+    ::-webkit-scrollbar-thumb { background: #26344c; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="side-brand">
+      <h1>ZG01 STUDIO <span class="ver">v0.9.901 HELP</span></h1>
+      <p>Yamaha ZG01 / ZG02 全機能ビジュアルガイド</p>
+    </div>
+    <div class="side-search">
+      <input type="text" id="help-search" placeholder="キーワード検索 (例: 艦橋, スロットル, LINE, EQ, 曲, 123)..." />
+    </div>
+    <nav class="nav-list" id="nav-list">
+      <a class="nav-item active" href="#ch-overview"><span class="nav-num">01</span>全体構成・艦橋＆物理計器</a>
+      <a class="nav-item" href="#ch-quick"><span class="nav-num">02</span>トップ艦橋＆10パターン発進</a>
+      <a class="nav-item" href="#ch-mixer"><span class="nav-num">03</span>ミキサー＆物理フェーダー</a>
+      <a class="nav-item" href="#ch-playback"><span class="nav-num">04</span>再生音DSP＆GPU 31-Band EQ</a>
+      <a class="nav-item" href="#ch-mic"><span class="nav-num">05</span>マイクDSP＆ノイズ対策</a>
+      <a class="nav-item" href="#ch-voicefx"><span class="nav-num">06</span>Voice FX（3種ボイチェン）</a>
+      <a class="nav-item" href="#ch-sampler"><span class="nav-num">07</span>サンプラー＆鼻歌シンセ</a>
+      <a class="nav-item" href="#ch-hwview"><span class="nav-num">08</span>ZG01/02 本体図＆別窓</a>
+      <a class="nav-item" href="#ch-shazam"><span class="nav-num">09</span>♪ 曲を探す＆Amazon Music</a>
+      <a class="nav-item" href="#ch-presets"><span class="nav-num">10</span>プリセット＆1/2/3連動・FAQ</a>
+      <a class="nav-item" href="#ch-io-dict"><span class="nav-num">11</span>IN/OUT辞典・LINE・A/B比較</a>
+    </nav>
+  </aside>
+
+  <main class="main" id="main-scroll">
+    <!-- CHAPTER 1 -->
+    <section class="chapter" id="ch-overview">
+      <div class="ch-head"><span class="ch-badge">01</span><h2>全体構成・松本零士風「波動音響艦橋」＆ 物理計器の操作方法</h2></div>
+      <p><strong>ZG01 Studio Controller</strong> は、Yamaha ZG01 / ZG02 の内蔵ハードウェア DSP（全375パラメータ）をフル解放しつつ、PC 側の <strong>31-Band Linear-Phase FIR マスタリング EQ・単体完結ソフトボイチェン・Shazam 風曲検索・16パッドサンプラー・鼻歌シンセ</strong> まで一体化したオールインワン音響スタジオです（どの画面からでも <strong><code>F1</code> キー</strong> でこの総合 HELP を即呼び出せます）。</p>
+      <p>標準のフラットな UI ではなく、宇宙戦艦ヤマト／銀河鉄道999 の艦橋・機関室をイメージした <strong>「波動音響艦橋（BRIDGE）」デザイン</strong> を採用しています（ヘッダー右上の <code>艦橋 | STD</code> でいつでも標準ダーク表示へ切替可能です）。</p>
+
+      <div class="svg-box">
+        <svg viewBox="0 0 880 175" xmlns="http://www.w3.org/2000/svg">
+          <rect x="6" y="10" width="868" height="58" rx="10" fill="#101725" stroke="#ffb020" stroke-opacity="0.5" stroke-width="1.5"/>
+          <circle cx="28" cy="39" r="7" fill="#34d399"/>
+          <text x="44" y="36" fill="#ffb020" font-size="12" font-weight="800">ZG01 STUDIO</text>
+          <text x="44" y="50" fill="#93a4bd" font-size="9.5">接続中: USB Bulk</text>
+
+          <!-- Pills -->
+          <rect x="155" y="24" width="64" height="30" rx="6" fill="#182336" stroke="#38bdf8"/>
+          <text x="187" y="43" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">HP | SP</text>
+
+          <rect x="227" y="24" width="80" height="30" rx="6" fill="#182336" stroke="#334155"/>
+          <text x="267" y="43" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-weight="700">HDMI 1 | 2</text>
+
+          <rect x="315" y="24" width="110" height="30" rx="6" fill="#2a1622" stroke="#eab308" stroke-width="1.8"/>
+          <text x="370" y="43" text-anchor="middle" fill="#fef3c7" font-size="10" font-weight="800">MIC MUTE / +48V</text>
+
+          <rect x="433" y="24" width="72" height="30" rx="6" fill="#13253b" stroke="#38bdf8"/>
+          <text x="469" y="43" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="800">1 | 2 | 3</text>
+
+          <rect x="513" y="24" width="76" height="30" rx="6" fill="#0284c7"/>
+          <text x="551" y="43" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="800">本体に保存</text>
+
+          <rect x="597" y="24" width="84" height="30" rx="6" fill="#182336" stroke="#a78bfa"/>
+          <text x="639" y="43" text-anchor="middle" fill="#c4b5fd" font-size="10" font-weight="700">ZG01図 / 別窓</text>
+
+          <rect x="689" y="24" width="96" height="30" rx="6" fill="#291f10" stroke="#f59e0b"/>
+          <text x="737" y="43" text-anchor="middle" fill="#fcd34d" font-size="10" font-weight="800">? / 総合HELP</text>
+
+          <rect x="793" y="24" width="72" height="30" rx="6" fill="#1a2433" stroke="#ffb020"/>
+          <text x="829" y="43" text-anchor="middle" fill="#ffb020" font-size="10.5" font-weight="800">艦橋 | STD</text>
+
+          <!-- Callout lines -->
+          <g stroke="#475569" stroke-width="1" stroke-dasharray="3,2">
+            <line x1="187" y1="68" x2="187" y2="100"/>
+            <line x1="370" y1="68" x2="370" y2="100"/>
+            <line x1="510" y1="68" x2="510" y2="100"/>
+            <line x1="639" y1="68" x2="639" y2="100"/>
+            <line x1="737" y1="68" x2="737" y2="100"/>
+            <line x1="829" y1="68" x2="829" y2="100"/>
+          </g>
+          <text x="187" y="116" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="700">HP / SP 出力</text>
+          <text x="187" y="131" text-anchor="middle" fill="#93a4bd" font-size="9">ワンクリック切替</text>
+
+          <text x="370" y="116" text-anchor="middle" fill="#fef3c7" font-size="10" font-weight="700">警戒イグニッション</text>
+          <text x="370" y="131" text-anchor="middle" fill="#93a4bd" font-size="9">ミュート＆+48V電源</text>
+
+          <text x="510" y="116" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="700">本体 1/2/3 保存</text>
+          <text x="510" y="131" text-anchor="middle" fill="#93a4bd" font-size="9">電源OFFでも維持</text>
+
+          <text x="639" y="116" text-anchor="middle" fill="#c4b5fd" font-size="10" font-weight="700">リアルタイム本体図</text>
+          <text x="639" y="131" text-anchor="middle" fill="#93a4bd" font-size="9">右ドック／最前面別窓</text>
+
+          <text x="737" y="116" text-anchor="middle" fill="#fcd34d" font-size="10" font-weight="700">配線ガイド＆HELP</text>
+          <text x="737" y="131" text-anchor="middle" fill="#93a4bd" font-size="9">いつでも即参照</text>
+
+          <text x="829" y="116" text-anchor="middle" fill="#ffb020" font-size="10" font-weight="700">デザイン切替</text>
+          <text x="829" y="131" text-anchor="middle" fill="#93a4bd" font-size="9">艦橋 HUD / 標準</text>
+        </svg>
+      </div>
+
+      <h3>4 種類の専用「物理計器コントロール」操作ガイド</h3>
+      <div class="svg-box">
+        <svg viewBox="0 0 880 155" xmlns="http://www.w3.org/2000/svg">
+          <!-- 1. 水平スロットル -->
+          <rect x="8" y="10" width="245" height="135" rx="8" fill="#101824" stroke="#35475c"/>
+          <text x="20" y="30" fill="#ffb020" font-size="11" font-weight="800">① 水平 波動機関スロットル＆圧力計</text>
+          <rect x="20" y="48" width="22" height="26" rx="4" fill="#1e293b" stroke="#64748b"/>
+          <text x="31" y="66" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">−</text>
+          <rect x="48" y="48" width="164" height="26" rx="4" fill="#070d14" stroke="#475569"/>
+          <rect x="52" y="54" width="102" height="14" rx="2" fill="#ffb020" fill-opacity="0.85"/>
+          <rect x="172" y="50" width="38" height="22" fill="#ef4444" fill-opacity="0.22"/>
+          <rect x="148" y="45" width="14" height="32" rx="3" fill="#64748b" stroke="#e2e8f0"/>
+          <rect x="154" y="51" width="2.5" height="20" fill="#ff4433"/>
+          <rect x="218" y="48" width="22" height="26" rx="4" fill="#1e293b" stroke="#64748b"/>
+          <text x="229" y="66" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="800">＋</text>
+          <text x="20" y="96" fill="#cbd5e1" font-size="9.5">・クリック位置へ一発移動＆横ドラッグ</text>
+          <text x="20" y="111" fill="#cbd5e1" font-size="9.5">・両端 −/＋（Shiftで超微調整）＆ホイール</text>
+          <text x="20" y="126" fill="#93a4bd" font-size="9.5">・ダブルクリックで初期値へ即リセット</text>
+
+          <!-- 2. T字スラストレバー -->
+          <rect x="265" y="10" width="190" height="135" rx="8" fill="#101824" stroke="#35475c"/>
+          <text x="277" y="30" fill="#38bdf8" font-size="11" font-weight="800">② T字スラストレバー</text>
+          <rect x="292" y="42" width="26" height="88" rx="4" fill="#070d14" stroke="#475569"/>
+          <rect x="298" y="70" width="14" height="56" rx="2" fill="#38bdf8" fill-opacity="0.8"/>
+          <rect x="285" y="62" width="40" height="18" rx="3" fill="#475569" stroke="#cbd5e1"/>
+          <rect x="291" y="69" width="28" height="3.5" fill="#ffb020"/>
+          <text x="336" y="62" fill="#cbd5e1" font-size="9.5">ミキサー縦フェーダー</text>
+          <text x="336" y="78" fill="#cbd5e1" font-size="9.5">・上下ドラッグ＆ホイール</text>
+          <text x="336" y="94" fill="#cbd5e1" font-size="9.5">・Wクリックで 0dB(103)</text>
+          <text x="336" y="110" fill="#fde047" font-size="9.5">・ロック時は警戒シャッター</text>
+
+          <!-- 3. 圧力バーゲージ -->
+          <rect x="467" y="10" width="195" height="135" rx="8" fill="#101824" stroke="#35475c"/>
+          <text x="479" y="30" fill="#34d399" font-size="11" font-weight="800">③ 真空管・圧力バーゲージ</text>
+          <rect x="479" y="52" width="170" height="18" rx="4" fill="#060b10" stroke="#475569"/>
+          <g fill="#ffb020">
+            <rect x="483" y="55" width="7" height="12" rx="1"/>
+            <rect x="492" y="55" width="7" height="12" rx="1"/>
+            <rect x="501" y="55" width="7" height="12" rx="1"/>
+            <rect x="510" y="55" width="7" height="12" rx="1"/>
+            <rect x="519" y="55" width="7" height="12" rx="1"/>
+            <rect x="528" y="55" width="7" height="12" rx="1"/>
+            <rect x="537" y="55" width="7" height="12" rx="1"/>
+            <rect x="546" y="55" width="7" height="12" rx="1"/>
+            <rect x="555" y="55" width="7" height="12" rx="1"/>
+          </g>
+          <rect x="562" y="49" width="10" height="24" rx="2" fill="#cbd5e1" stroke="#0f172a"/>
+          <text x="479" y="96" fill="#cbd5e1" font-size="9.5">詳細パラメータ全般に適用</text>
+          <text x="479" y="111" fill="#cbd5e1" font-size="9.5">・20連セル発光＋金属カーソル</text>
+          <text x="479" y="126" fill="#93a4bd" font-size="9.5">・クリック / ドラッグ / Wクリック</text>
+
+          <!-- 4. 六角ナット金属トグル -->
+          <rect x="674" y="10" width="198" height="135" rx="8" fill="#101824" stroke="#35475c"/>
+          <text x="686" y="30" fill="#e879f9" font-size="11" font-weight="800">④ 金属トグル＆電球ランプ</text>
+          <rect x="692" y="52" width="40" height="20" rx="10" fill="#111923" stroke="#64748b"/>
+          <rect x="710" y="55" width="18" height="14" rx="7" fill="#ffb020" stroke="#fef3c7"/>
+          <circle cx="750" cy="62" r="7" fill="#34d399" stroke="#a7f3d0" stroke-width="1.5"/>
+          <text x="768" y="66" fill="#34d399" font-size="10" font-weight="800">ON 発光</text>
+          <text x="686" y="96" fill="#cbd5e1" font-size="9.5">全チェックボックスを物理化</text>
+          <text x="686" y="111" fill="#cbd5e1" font-size="9.5">・ONでアルミレバー反転＆</text>
+          <text x="686" y="126" fill="#cbd5e1" font-size="9.5">  ガラス電球ランプが点灯</text>
+        </svg>
+      </div>
+
+      <div class="warn">
+        <strong>最初にチェック：</strong>公式の <strong>Yamaha ZG Controller</strong> がタスクトレイに常駐していると、VU メーターや状態同期を公式側が先に受け取ってしまいます。本アプリを使う際は公式アプリを終了してから「再接続」を押してください。
+      </div>
+    </section>
+
+    <!-- CHAPTER 2 -->
+    <section class="chapter" id="ch-quick">
+      <div class="ch-head"><span class="ch-badge">02</span><h2>トップページ「波動音響艦橋」＆ ワンクリック 10 パターン発進デッキ</h2></div>
+      <p>アプリ起動時の最初の画面です。上から <strong>① CRT 艦橋レーダー＆光流体配管＋日本語電光掲示板</strong>、<strong>② 主要 4 音量スロットル＆Windows 既定 IN/OUT 切替バー</strong>、<strong>③ ワンクリック 10 パターン発進コマンドデッキ</strong> の 3 段構成で、見た目のかっこよさと迷わなさを両立しています。</p>
+
+      <div class="svg-box">
+        <svg viewBox="0 0 880 170" xmlns="http://www.w3.org/2000/svg">
+          <!-- Left Wing -->
+          <rect x="10" y="14" width="235" height="44" rx="6" fill="#121c28" stroke="#2d3e52"/>
+          <circle cx="24" cy="36" r="4" fill="#34d399"/>
+          <text x="36" y="34" fill="#ffb020" font-size="9" font-weight="800">IN-01 / DSP-A</text>
+          <text x="36" y="48" fill="#e2e8f0" font-size="10.5" font-weight="700">PC再生音 → GPU 31B / ZG DSP</text>
+
+          <rect x="10" y="72" width="235" height="44" rx="6" fill="#121c28" stroke="#2d3e52"/>
+          <circle cx="24" cy="94" r="4" fill="#34d399"/>
+          <text x="36" y="92" fill="#ffb020" font-size="9" font-weight="800">IN-02 / FX-B</text>
+          <text x="36" y="106" fill="#e2e8f0" font-size="10.5" font-weight="700">ZG01マイク → Voice FX / ボイチェン</text>
+
+          <!-- Pipes Left -->
+          <line x1="245" y1="36" x2="318" y2="56" stroke="#ffb020" stroke-width="3" stroke-dasharray="6,4"/>
+          <line x1="245" y1="94" x2="318" y2="78" stroke="#38bdf8" stroke-width="3" stroke-dasharray="6,4"/>
+
+          <!-- Center CRT Radar -->
+          <rect x="320" y="8" width="240" height="114" rx="16" fill="#141e2b" stroke="#52657c" stroke-width="2"/>
+          <rect x="332" y="18" width="216" height="94" rx="12" fill="#040b0e" stroke="#ffb020" stroke-opacity="0.6"/>
+          <circle cx="440" cy="65" r="36" fill="none" stroke="#ffb020" stroke-opacity="0.35"/>
+          <circle cx="440" cy="65" r="22" fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-dasharray="3,2"/>
+          <line x1="440" y1="65" x2="466" y2="41" stroke="#ffb020" stroke-width="2"/>
+          <text x="440" y="69" text-anchor="middle" fill="#ffb020" font-size="10" font-weight="800">CRT 艦橋レーダー</text>
+
+          <!-- Pipes Right -->
+          <line x1="560" y1="56" x2="633" y2="36" stroke="#ffb020" stroke-width="3" stroke-dasharray="6,4"/>
+          <line x1="560" y1="78" x2="633" y2="94" stroke="#38bdf8" stroke-width="3" stroke-dasharray="6,4"/>
+
+          <!-- Right Wing -->
+          <rect x="635" y="14" width="235" height="44" rx="6" fill="#121c28" stroke="#2d3e52"/>
+          <text x="649" y="34" fill="#34d399" font-size="9" font-weight="800">OUT-A（零士アナログ出力計）</text>
+          <text x="649" y="48" fill="#e2e8f0" font-size="10.5" font-weight="700">HP ヘッドホン / SP スピーカー</text>
+
+          <rect x="635" y="72" width="235" height="44" rx="6" fill="#121c28" stroke="#2d3e52"/>
+          <text x="649" y="92" fill="#e879f9" font-size="9" font-weight="800">OUT-B（マイク圧力計）</text>
+          <text x="649" y="106" fill="#e2e8f0" font-size="10.5" font-weight="700">LINE / Discord / OBS 配信</text>
+
+          <!-- Bottom Status Ticker -->
+          <rect x="10" y="132" width="860" height="30" rx="6" fill="#060b10" stroke="#2b3c4f"/>
+          <text x="24" y="151" fill="#38bdf8" font-size="10.5" font-weight="800">[日本語電光掲示板]</text>
+          <text x="148" y="151" fill="#f1f5f9" font-size="10.5">いまの音とマイクが「どこを通ってどこに出ているか」を日本語でリアルタイム常時表示！</text>
+        </svg>
+      </div>
+
+      <ul>
+        <li><strong>CRT 艦橋レーダーの演出</strong>：再生音 FFT・マイク音圧に連動して波形が脈動。音場拡張（Stereo Width）で楕円リング展開、ボイチェン稼働で紫の二重螺旋、リミッター作動（GR）で赤い防御シールドがフラッシュします。</li>
+        <li><strong>ノードクリックでワープ</strong>：左右の配管ノード（<code>DSP-A</code> / <code>FX-B</code> / <code>OUT-A</code> 等）をクリックすると、対応する詳細タブへ直接ジャンプできます。</li>
+      </ul>
+
+      <h3>ワンクリック 10 パターン発進コマンドデッキ</h3>
+      <table>
+        <thead><tr><th>シーン名</th><th>一発で切り替わる内容</th><th>艦橋照明トーン</th></tr></thead>
+        <tbody>
+          <tr><td><strong>極上 Hi-Fi 音楽鑑賞</strong></td><td>GPU 31-Band Linear-Phase FIR（位相ズレ0）＋<code>Hi-Fi Audiophile</code>＋Windows出力自動切替</td><td>波動シアン</td></tr>
+          <tr><td><strong>FPS ガチ足音モード</strong></td><td>HP出力＋HPF 85Hz＋<code>FPS Footsteps Pro</code>＋Min-Phase（極限低遅延）</td><td>戦術クリムゾン</td></tr>
+          <tr><td><strong>深夜シネマ / 小音量リッチ</strong></td><td>HP出力＋Headphone Crossfeed 35%＋<code>Late Night Loudness</code></td><td>深海エメラルド</td></tr>
+          <tr><td><strong>重低音クラブ / EDM</strong></td><td>GPU EQ <code>Deep Sub-Bass</code>＋重低音倍音＆Glue コンプ強化</td><td>機関アンバー</td></tr>
+          <tr><td><strong>推しボイチェン：福山雅治風</strong></td><td>内蔵ソフトボイチェン「福山雅治風（艶・深夜ラジオ）」を 1 クリック起動</td><td>銀河マゼンタ</td></tr>
+          <tr><td><strong>安心ノーマル復帰（全解除）</strong></td><td>GPU EQ・ボイチェン全停止＋Windows出力を <code>スピーカー (Yamaha ZG01)</code> へ完全復帰</td><td>クリアグリーン</td></tr>
+          <tr><td><strong>Steam / PCゲーム配信</strong></td><td>USBゲーム＋マイク＋Discord を OBS 配信へ一括セット</td><td>機関アンバー</td></tr>
+          <tr><td><strong>PS5 / Switch 配信</strong></td><td>HDMI 1/2 のゲーム音＋マイクを配信へ（PC BGM 同乗も選択可）</td><td>波動シアン</td></tr>
+          <tr><td><strong>普段使い・音楽 / 動画鑑賞</strong></td><td>配信出力をミュートし、普段の視聴モードへ</td><td>深海エメラルド</td></tr>
+          <tr><td><strong>LINE / Discord ボイチェン通話</strong></td><td>選んだ声プリセットでソフトボイチェン＆<code>CABLE Input</code> を一発自動起動</td><td>銀河マゼンタ</td></tr>
+        </tbody>
+      </table>
+
+      <div class="grid-2">
+        <div class="mini-card">
+          <h4>主要出力・波動機関スロットル（4 連）</h4>
+          <p>トップページから直接 <strong>HP 音量 / SP 音量 / 通話 VOICE / ゲーム GAME</strong> の 4 大音量を水平スロットル（クリック一発移動＆<code>−/＋</code> 微調整）で操作できます。</p>
+        </div>
+        <div class="mini-card">
+          <h4>Windows 既定 IN / OUT 切替バー（OS DIRECT）</h4>
+          <p>Windows の設定画面を開かずに既定の再生・録音デバイスを直接変更可能。音がわからなくなったら <strong>「ZG01通常へ戻す」</strong> または <strong>「安心ノーマル復帰」</strong> で一発解決！</p>
+        </div>
+      </div>
+
+      <div class="shot-wrap">
+        <img src="../../docs/screenshots/00-quick-setup.png" alt="かんたん設定画面" />
+        <div class="shot-cap">かんたん設定タブ（参考スクリーンショット）：ワンクリック切替で複雑なルーティングを自動化</div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 3 -->
+    <section class="chapter" id="ch-mixer">
+      <div class="ch-head"><span class="ch-badge">03</span><h2>ミキサー＆出力（20Hz VU メーター・物理フェーダー連動）</h2></div>
+      <p>配信出力（Streaming Out）へ送る <code>MIC</code> / <code>VOICE</code> / <code>GAME</code> の音量バランスと、モニター（HP / SP）出力・HDMI 切替を一画面で管理します。</p>
+
+      <div class="shot-wrap">
+        <img src="../../docs/screenshots/01-mixer.png" alt="ミキサー画面" />
+        <div class="shot-cap">ミキサー＆出力タブ：20Hz リアルタイムステレオ VU メーター、MIC 物理フェーダー位置バー（PHYS MIC）、HW LINK</div>
+      </div>
+
+      <ul>
+        <li><strong>PHYS MIC バー（青ゲージ）</strong>：ZG01 本体の <strong>物理マイクフェーダー（addr 40）</strong> の位置をリアルタイム表示します。</li>
+        <li><strong>物理フェーダー追従＆ロック</strong>：ON にすると配信 MIC フェーダー（addr 271）が実機の物理フェーダーに自動追従し、アプリ側からの誤操作を防ぎます。</li>
+        <li><strong>0 dB 基準</strong>：各フェーダーの <code>103</code>（約 81%）が 0 dB 基準です。スライダーを <strong>ダブルクリック</strong> すると即座に <code>103</code> へ戻ります。</li>
+      </ul>
+    </section>
+
+    <!-- CHAPTER 4 -->
+    <section class="chapter" id="ch-playback">
+      <div class="ch-head"><span class="ch-badge">04</span><h2>再生音 DSP ＆ GPU マスタリング 31-Band Linear-Phase FIR EQ</h2></div>
+      <p>YouTube・Amazon Music・ゲームなど PC の再生音すべてを高音質化します。画面上部のスイッチで <strong>「ZG01 内蔵 DSP (14-Band・0ms)」</strong> と <strong>「GPU マスタリング EQ (31-Band Linear-Phase FIR)」</strong> を切り替えられます。</p>
+
+      <div class="shot-wrap">
+        <img src="../../docs/screenshots/02-playback-dsp.png" alt="再生音 DSP 画面" />
+        <div class="shot-cap">再生音 DSP（ZG01 内蔵モード）：Monitor 4-Band EQ + Game 10-Band EQ（直列 14-Band）、3秒 AI オート EQ、ルーム音響フラット化</div>
+      </div>
+
+      <h3>GPU マスタリング 31-Band Linear-Phase FIR EQ の仕組み</h3>
+      <div class="svg-box">
+        <svg viewBox="0 0 880 150" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+          </defs>
+          <rect x="10" y="34" width="135" height="62" rx="8" fill="#132238" stroke="#38bdf8"/>
+          <text x="77" y="58" text-anchor="middle" fill="#fff" font-size="11" font-weight="800">Windows 再生音</text>
+          <text x="77" y="74" text-anchor="middle" fill="#38bdf8" font-size="9.5">CABLE Input (自動切替)</text>
+
+          <line x1="145" y1="65" x2="178" y2="65" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="180" y="22" width="215" height="86" rx="8" fill="#122836" stroke="#34d399"/>
+          <text x="287" y="45" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="800">31-Band + HPF / LPF</text>
+          <text x="287" y="63" text-anchor="middle" fill="#e2e8f0" font-size="10">Linear-Phase FIR (1024-tap)</text>
+          <text x="287" y="79" text-anchor="middle" fill="#93a4bd" font-size="9.5">位相ズレ 0° · 12/24/48 dB/oct</text>
+          <text x="287" y="94" text-anchor="middle" fill="#93a4bd" font-size="9.5">（FPS用 Min-Phase 切替可）</text>
+
+          <line x1="395" y1="65" x2="428" y2="65" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="430" y="18" width="265" height="94" rx="8" fill="#1d1833" stroke="#a78bfa"/>
+          <text x="562" y="40" text-anchor="middle" fill="#c4b5fd" font-size="11.5" font-weight="800">AudioWorklet 高音質マスタリング段</text>
+          <text x="562" y="58" text-anchor="middle" fill="#e2e8f0" font-size="9.8">Crossfeed / M-S Width / Transient Clarity</text>
+          <text x="562" y="74" text-anchor="middle" fill="#e2e8f0" font-size="9.8">Analog Tube Warmth / Sub-Bass / Air Sheen</text>
+          <text x="562" y="90" text-anchor="middle" fill="#fbbf24" font-size="9.8">Glue Comp + L/R Boost + Brickwall Limiter</text>
+
+          <line x1="695" y1="65" x2="728" y2="65" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="730" y="34" width="140" height="62" rx="8" fill="#132238" stroke="#34d399"/>
+          <text x="800" y="58" text-anchor="middle" fill="#fff" font-size="11" font-weight="800">Yamaha ZG01</text>
+          <text x="800" y="74" text-anchor="middle" fill="#34d399" font-size="9.5">スピーカー / HP 出力</text>
+
+          <text x="440" y="136" text-anchor="middle" fill="#93a4bd" font-size="10">※「Windows 出力を自動切替＆復元」ON なら、START で自動切替・STOP やアプリ終了時に自動で ZG01 へ戻ります！</text>
+        </svg>
+      </div>
+
+      <ul>
+        <li><strong>HPF / LPF（12 / 24 / 48 dB/oct）</strong>：超低域のボワつきや耳障りな超高域を位相ズレゼロで精密カット。</li>
+        <li><strong>Headphone Crossfeed</strong>：ヘッドホン特有の頭内定位をほぐし、高級スピーカーのような前方定位を再現。</li>
+        <li><strong>Transient Clarity / Analog Warmth / Sub-Bass / Air / Glue</strong>：粒立ち・真空管の艶・小音量でも響く重低音・音圧のまとまりをリアルタイム調整。</li>
+        <li><strong>L / R Ch Boost（最大 3.0x / +9.5 dB）</strong>：左右独立で音量補正（ダブルクリックで 0 dB リセット）。</li>
+        <li><strong>A / B 瞬時比較（<code>A→B</code> / <code>B→A</code>）</strong>：2 つの設定を曲を聴きながらワンクリック比較。</li>
+      </ul>
+    </section>
+
+    <!-- CHAPTER 5 -->
+    <section class="chapter" id="ch-mic">
+      <div class="ch-head"><span class="ch-badge">05</span><h2>マイク DSP スタジオ ＆ ノイズ対策の黄金設定</h2></div>
+      <p>ZG01 内蔵の <code>GATE → COMP → 4-BAND EQ → LIMITER</code> の全詳細パラメータを解放しています。グラフ上のポイントをドラッグして周波数・ゲインを、ホイール回転で Q 幅を直感的に調整できます。</p>
+
+      <div class="shot-wrap">
+        <img src="../../docs/screenshots/03-mic-dsp.png" alt="マイク DSP 画面" />
+        <div class="shot-cap">マイク DSP スタジオ：Mic FFT スペクトラム重畳 4-Band EQ、3秒 Mic オート EQ、Gate / Comp / Limiter 全パラメータ</div>
+      </div>
+
+      <div class="tip">
+        <strong>ノイズを増やさず声だけ大きくする黄金レシピ：</strong>
+        (1) ZG01 本体の左上 <code>GAIN</code> ツマミはサー音が気にならない控えめ位置で止める →
+        (2) <code>GATE</code> ON で無音時ノイズを切る →
+        (3) <code>Band 1 (Shelf)</code> で 80〜100Hz のファン低音をカット →
+        (4) <code>COMP OutGain</code> を <code>100〜140</code> へ持ち上げる！さらに RTX GPU 環境なら <strong>NVIDIA Broadcast</strong> 併用でファン音が完全消滅します。
+      </div>
+    </section>
+
+    <!-- CHAPTER 6 -->
+    <section class="chapter" id="ch-voicefx">
+      <div class="ch-head"><span class="ch-badge">06</span><h2>Voice FX（3種のボイチェン ＆ ボイスチェック録音）</h2></div>
+      <p>用途に合わせて <strong>3 つのボイチェンエンジン</strong> を切り替えられます。さらに画面上部の <strong>「ボイスチェック録音」</strong> で、自分の素声と重ならない「LINE の相手に届くそのままの声」を録音・再生・WAV 保存して確認できます。</p>
+
+      <div class="shot-wrap">
+        <img src="../../docs/screenshots/04-voice-fx.png" alt="Voice FX 画面" />
+        <div class="shot-cap">Voice FX タブ：ワンクリックプリセット＋各 5〜6 バリエーション（福山雅治風あり）＋要素別クイック微調整パッド</div>
+      </div>
+
+      <table>
+        <thead><tr><th>エンジン</th><th>遅延</th><th>LINE / Discord マイク設定</th><th>特徴</th></tr></thead>
+        <tbody>
+          <tr><td><strong>① ZG01 内蔵 DSP</strong></td><td><strong>0 ms</strong></td><td><code>Voice (Yamaha ZG01)</code></td><td>一番ラク。アプリを閉じても通話可。福山風・カワボ・YMO・Robot・無線など各5〜6バリエーション＋微調整パッド。</td></tr>
+          <tr><td><strong>② 内蔵ソフトボイチェン</strong></td><td>約 30 ms</td><td><code>CABLE Output</code></td><td>外部ソフト不要・アプリ単体完結。息感（Breath）・艶（Warmth）・フォルマントを自在に作れる。プリセット選択で自動 START。</td></tr>
+          <tr><td><strong>③ 外部 GPU AI (VCClient)</strong></td><td>約 150 ms〜</td><td><code>CABLE Output</code></td><td>RTX GPU で RVC / Beatrice モデルを駆動。ポート <code>18000</code>（v2）自動連携。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- CHAPTER 7 -->
+    <section class="chapter" id="ch-sampler">
+      <div class="ch-head"><span class="ch-badge">07</span><h2>16パッド・ローリングサンプラー ＆ 鼻歌楽器シンセ</h2></div>
+      <p>PC 再生音やマイク音を常時 15 秒間リングバッファ録音し、「いま鳴った 2秒 / 5秒 / 10秒」を自動無音トリムして即座に 16 パッドへ取り込めます。右側ではマイクに向かって鼻歌を歌うだけでエレキギター・ピアノ・YMO シンセ・スラップベース・8-bit 音源をリアルタイム演奏できます。</p>
+
+      <div class="shot-wrap">
+        <img src="../../docs/screenshots/06-sampler-hum.png" alt="サンプラー＆鼻歌画面" />
+        <div class="shot-cap">サンプラー＆鼻歌タブ：16パッド（キーボード 1-4/Q-R/A-F/Z-V 演奏対応）、音痴補正スケール、1ボタン自動リフ、パッド直接録音</div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 8 -->
+    <section class="chapter" id="ch-hwview">
+      <div class="ch-head"><span class="ch-badge">08</span><h2>ZG01 / ZG02 リアルタイム本体図（デジタルツイン＆別窓）</h2></div>
+      <p>ヘッダーの <strong><code>ZG01図</code></strong>（右サイドにドッキング）または <strong><code>別窓</code></strong>（独立ウィンドウ・最前面固定ピン止め対応）を押すと、実機の物理マイクフェーダー・ノブ・LED ボタンの動きをリアルタイムに映すデジタルツインが表示されます。</p>
+
+      <div class="grid-2">
+        <div class="mini-card">
+          <h4>ZG01 モード（自動判別 / <code>01</code> ボタン）</h4>
+          <ul>
+            <li>縦の <strong>物理 MIC フェーダー（addr 40）</strong> が実機に完全追従。</li>
+            <li>VOICE CHAT / GAME / MIC MON / OUTPUT の 4 ノブがリアルタイム回転。</li>
+            <li><code>[1] [2] [3]</code> スロット LED・MIC MUTE・+48V・HP/SP・HDMI 1/2 を再現。</li>
+          </ul>
+        </div>
+        <div class="mini-card">
+          <h4>ZG02 モード（自動判別 / <code>02</code> ボタン）</h4>
+          <ul>
+            <li>ZG02 独自の <strong>横並び 3 連大型ノブ（MIC / VOICE CHAT / GAME）</strong> を再現。</li>
+            <li>MIC MUTE + 専用エフェクト 3 ボタン（VOICE FX 1/2・GAME FX）を表示。</li>
+            <li>「ロック: ON」時は誤クリックを防止する純粋モニターとして機能します。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 9 -->
+    <section class="chapter" id="ch-shazam">
+      <div class="ch-head"><span class="ch-badge">09</span><h2>♪ 曲を探す（Shazam 風 楽曲認識 ＆ Amazon Music リンク）</h2></div>
+      <p>画面右下の <code>LIVE SPECTRUM</code> バーにある <strong><code>♪ 曲を探す</code></strong> ボタンから、どのタブを開いていてもワンクリックで再生中の曲を調べられます（API キー不要・WASM 音響指紋エンジン内蔵）。</p>
+
+      <div class="svg-box">
+        <svg viewBox="0 0 880 120" xmlns="http://www.w3.org/2000/svg">
+          <rect x="10" y="24" width="180" height="64" rx="8" fill="#132238" stroke="#38bdf8"/>
+          <text x="100" y="50" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="800">1. ソースを選択</text>
+          <text x="100" y="68" text-anchor="middle" fill="#93a4bd" font-size="10">PC 再生音 / マイク入力</text>
+
+          <line x1="190" y1="56" x2="230" y2="56" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="232" y="24" width="200" height="64" rx="8" fill="#122836" stroke="#34d399"/>
+          <text x="332" y="50" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="800">2. 約 6 秒聴き取り</text>
+          <text x="332" y="68" text-anchor="middle" fill="#93a4bd" font-size="10">WASM で音響指紋を生成</text>
+
+          <line x1="432" y1="56" x2="472" y2="56" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="474" y="24" width="190" height="64" rx="8" fill="#1d1833" stroke="#a78bfa"/>
+          <text x="569" y="50" text-anchor="middle" fill="#c4b5fd" font-size="11.5" font-weight="800">3. 曲名＆ジャケ表示</text>
+          <text x="569" y="68" text-anchor="middle" fill="#93a4bd" font-size="10">最大 30 曲の履歴を自動保存</text>
+
+          <line x1="664" y1="56" x2="704" y2="56" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+          <rect x="706" y="24" width="164" height="64" rx="8" fill="#005f87" stroke="#38bdf8"/>
+          <text x="788" y="50" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="800">▶ Amazon Music</text>
+          <text x="788" y="68" text-anchor="middle" fill="#bae6fd" font-size="10">ワンクリックで即検索</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- CHAPTER 10 -->
+    <section class="chapter" id="ch-presets">
+      <div class="ch-head"><span class="ch-badge">10</span><h2>プリセット管理・1/2/3 ボタン連動 ＆ よくあるトラブル FAQ</h2></div>
+      <div class="shot-wrap">
+        <img src="../../docs/screenshots/05-presets.png" alt="プリセット＆詳細画面" />
+        <div class="shot-cap">プリセット＆詳細タブ：本体 1/2/3 ボタン連動設定、ユーザープリセット保存、公式 .zgpreset 読込、全375パラメータ検索</div>
+      </div>
+
+      <h3>よくあるトラブルと解決方法（FAQ）</h3>
+      <table>
+        <thead><tr><th>症状</th><th>原因と解決策</th></tr></thead>
+        <tbody>
+          <tr><td><strong>YouTube 等の PC 音が出ない</strong></td><td>Windows 出力が <code>CABLE Input</code> のままになっています。<code>かんたん設定</code> の <strong>「安心ノーマル復帰」</strong> または <strong>「ZG01通常へ戻す」</strong> を押すだけで即復旧します。</td></tr>
+          <tr><td><strong>GPU EQ で波形は動くのに音が出ない</strong></td><td>出力先に <code>Default -</code> や <code>Communications -</code> ではなく、実体の <code>スピーカー (Yamaha ZG01)</code> を選んでください（自動除外済み）。</td></tr>
+          <tr><td><strong>ボイチェンでハウリングする</strong></td><td>入力に <code>Streaming</code> を選んでいるか、スピーカー出力中に「自分でも聴く」を ON にしています。入力は必ず <code>Voice (Yamaha ZG01)</code> にし、スピーカー時はモニター OFF にしてください。</td></tr>
+          <tr><td><strong>HDMI を切り替えても Windows の画面が消えない</strong></td><td>ZG01 の EDID 保持仕様による正常動作です。<code>Win + P</code> で「PC 画面のみ」に切り替えると整理できます。</td></tr>
+          <tr><td><strong>アンインストール後に残るファイルは？</strong></td><td>ドライバやレジストリは汚しません。ユーザーデータのみ <code>%APPDATA%\zg01-studio-controller\</code> に残るため、完全削除したい場合はそのフォルダを消せばクリーンになります。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- CHAPTER 11: ? ガイド完全収録（IN/OUT辞典・A/B比較・LINE/Discord設定） -->
+    <section class="chapter" id="ch-io-dict">
+      <div class="ch-head"><span class="ch-badge">11</span><h2>IN / OUT デバイス名辞典・A / B 比較・LINE / Discord 設定（<code>?</code> ガイド完全収録）</h2></div>
+      <p>ヘッダーの <code>?</code> ボタン（クイック配線ガイド）に収録されている <strong>デバイス名の意味・A / B 瞬時比較・LINE / Discord 推奨設定・GPU EQ / Voice FX の配線チェック</strong> をここに完全網羅しています。</p>
+
+      <div class="warn">
+        <strong>デバイス選択の鉄則：</strong>頭に <code>Default -</code> や <code>Communications -</code> が付いている項目は Windows 既定を追従するショートカットです。アプリ内では必ず<strong>頭に何も付いていない実体</strong>を選んでください。また <code>CABLE In 16ch</code> は特殊な 16ch 用なので普段は選ばず、必ず <strong><code>CABLE Input</code></strong> を選びます。
+      </div>
+
+      <h3>デバイス名辞典（迷ったらここを見る！）</h3>
+      <table>
+        <thead><tr><th>デバイス名</th><th>種類</th><th>役割と使い分け</th></tr></thead>
+        <tbody>
+          <tr><td><strong>スピーカー (Yamaha ZG01)</strong></td><td>出力</td><td>PC・YouTube・ゲームのメイン出力（本体の <code>GAME</code> ツマミ側）</td></tr>
+          <tr><td><strong>Voice (Yamaha ZG01)</strong></td><td>出力</td><td>LINE / Discord 相手の声専用出力（本体の <code>VOICE CHAT</code> ツマミ側）</td></tr>
+          <tr><td><strong>Voice (Yamaha ZG01)</strong></td><td>入力</td><td>ZG01 のマイク音だけ（通話・ボイチェン入力の基本）</td></tr>
+          <tr><td><strong>Streaming (Yamaha ZG01)</strong></td><td>入力</td><td>マイク＋ゲーム音＋通話音の全部入り（OBS 配信用。通話に使うとループ・ハウリングする）</td></tr>
+          <tr><td><strong>CABLE Input (VB-Audio)</strong></td><td>出力</td><td>仮想ケーブルの<strong>入口</strong>。流した音が入力側の <code>CABLE Output</code> にワープする</td></tr>
+          <tr><td><strong>CABLE Output (VB-Audio)</strong></td><td>入力</td><td>仮想ケーブルの<strong>出口</strong>。<code>CABLE Input</code> に流した音がここから出る</td></tr>
+          <tr><td><strong>CABLE In 16ch</strong></td><td>出力</td><td>特殊な 16ch 用。<strong>普段は使わない（無視）</strong></td></tr>
+          <tr><td><strong>マイク (NVIDIA Broadcast)</strong></td><td>入力</td><td>RTX GPU の AI でファン音・サー音を消した超クリアなマイク</td></tr>
+          <tr><td><strong>Speakers (NVIDIA Broadcast)</strong></td><td>出力</td><td>相手の声の雑音を AI で消してから鳴らす仮想スピーカー</td></tr>
+        </tbody>
+      </table>
+
+      <h3>GPU マスタリング EQ の <code>A / B</code> 瞬時比較 ＆ <code>A→B</code> / <code>B→A</code> の使い方</h3>
+      <div class="grid-2">
+        <div class="mini-card">
+          <h4><code>A</code> と <code>B</code> ボタンの意味</h4>
+          <p>EQ カーブ・HPF/LPF・全エフェクト・L/R ブーストを <strong>2 パターン同時に記憶できる独立メモリ</strong> です。音楽を流しながら <code>A</code> と <code>B</code> を交互にクリックするだけで、音の違いを瞬時に聴き比べられます。</p>
+        </div>
+        <div class="mini-card">
+          <h4><code>A→B</code> と <code>B→A</code> コピーボタン</h4>
+          <ul>
+            <li><strong><code>A→B</code></strong>：<code>A</code> の設定を <code>B</code> に丸ごとコピー（「今の音を残したまま別案を試す」時に便利）。</li>
+            <li><strong><code>B→A</code></strong>：<code>B</code> の方が気に入った時に <code>A</code> へ上書きコピーして確定。</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>Windows ＆ LINE / Discord のおすすめ設定チェックリスト</h3>
+      <div class="grid-2">
+        <div class="mini-card">
+          <h4>Windows 普段使いの基本設定</h4>
+          <ul>
+            <li>既定のデバイス（出力）：<strong>スピーカー (Yamaha ZG01)</strong></li>
+            <li>既定の通信デバイス（出力）：<strong>Voice (Yamaha ZG01)</strong></li>
+            <li>既定のマイク（入力）：<strong>Voice (Yamaha ZG01)</strong> または <strong>マイク (NVIDIA Broadcast)</strong></li>
+          </ul>
+        </div>
+        <div class="mini-card">
+          <h4>LINE / Discord のおすすめ設定</h4>
+          <ul>
+            <li><strong>スピーカー出力</strong>：<strong>Voice (Yamaha ZG01)</strong>（相手の声だけ <code>VOICE CHAT</code> ツマミで調整可能）</li>
+            <li><strong>マイク（通常・ZG01 内蔵ボイチェン時）</strong>：<strong>Voice (Yamaha ZG01)</strong> または <strong>マイク (NVIDIA Broadcast)</strong></li>
+            <li><strong>マイク（内蔵ソフトボイチェン・GPU AI 時）</strong>：<strong>CABLE Output (VB-Audio Virtual Cable)</strong></li>
+            <li><strong>綺麗に届けるコツ</strong>：Discord 側の「エコー除去 / ノイズ抑制 / 自動ゲイン」を OFF にする。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const searchInput = document.getElementById('help-search');
+      const chapters = Array.from(document.querySelectorAll('.chapter'));
+      const navItems = Array.from(document.querySelectorAll('.nav-item'));
+      const mainScroll = document.getElementById('main-scroll');
+
+      searchInput.addEventListener('input', () => {
+        const q = searchInput.value.trim().toLowerCase();
+        chapters.forEach((ch) => {
+          const hit = !q || ch.textContent.toLowerCase().includes(q);
+          ch.classList.toggle('hidden', !hit);
+        });
+      });
+
+      navItems.forEach((item) => {
+        item.addEventListener('click', () => {
+          searchInput.value = '';
+          chapters.forEach((ch) => ch.classList.remove('hidden'));
+          navItems.forEach((n) => n.classList.remove('active'));
+          item.classList.add('active');
+        });
+      });
+
+      mainScroll.addEventListener('scroll', () => {
+        const top = mainScroll.scrollTop + 90;
+        let currentId = chapters[0]?.id;
+        for (const ch of chapters) {
+          if (!ch.classList.contains('hidden') && ch.offsetTop <= top) {
+            currentId = ch.id;
+          }
+        }
+        navItems.forEach((n) => n.classList.toggle('active', n.getAttribute('href') === `#${currentId}`));
+      });
+    })();
+  </script>
+</body>
+</html>
