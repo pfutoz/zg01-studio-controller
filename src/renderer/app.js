@@ -4281,6 +4281,8 @@
     const btnUpdOpenReleases = document.getElementById('btn-upd-open-releases');
     const btnUpdManualExe = document.getElementById('btn-upd-manual-exe');
     const btnUpdModalClose = document.getElementById('btn-update-modal-close');
+    const brandVerEl = document.getElementById('brand-ver');
+    const brandNewVerBtn = document.getElementById('brand-new-ver');
 
     let latestUpdaterState = null;
     let manualCheckRequested = false;
@@ -4288,6 +4290,19 @@
     function renderUpdaterState(st) {
       if (!st) return;
       latestUpdaterState = st;
+      const hasNew = st.status === 'available' || st.status === 'downloaded' || st.status === 'downloading';
+      if (brandVerEl && st.currentVersion) {
+        brandVerEl.textContent = `v${st.currentVersion}`;
+      }
+      if (brandNewVerBtn) {
+        brandNewVerBtn.classList.toggle('hidden', !hasNew);
+        if (hasNew && st.latestVersion) {
+          brandNewVerBtn.textContent = st.status === 'downloading'
+            ? `DL ${st.progress || 0}%`
+            : `NEW v${st.latestVersion}`;
+          brandNewVerBtn.title = `新バージョン v${st.latestVersion} が利用可能です — クリックしてアップデート`;
+        }
+      }
       if (btnCheckUpdate) {
         btnCheckUpdate.classList.toggle('has-update', st.status === 'available' || st.status === 'downloaded');
         btnCheckUpdate.textContent = st.status === 'checking'
@@ -4399,6 +4414,10 @@
     };
 
     btnCheckUpdate?.addEventListener('click', () => {
+      updModal?.classList.remove('hidden');
+      window.zg01.updater.getState().then(renderUpdaterState);
+    });
+    brandNewVerBtn?.addEventListener('click', () => {
       updModal?.classList.remove('hidden');
       window.zg01.updater.getState().then(renderUpdaterState);
     });

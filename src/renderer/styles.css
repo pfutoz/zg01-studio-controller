@@ -4035,3 +4035,38 @@ body.theme-bridge .scene-tone-safe .scene-apply-btn {
   color: #38e8ff !important;
   box-shadow: 0 0 10px rgba(56, 232, 255, 0.45);
 }
+
+
+/* 左上ブランド欄：現在バージョン ＆ 新バージョン通知バッジ */
+.brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.brand-ver {
+  font-family: Consolas, 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid #334155;
+  padding: 1px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.03em;
+}
+.brand-new-ver {
+  font-family: Consolas, 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 800;
+  color: #0b1118;
+  background: linear-gradient(180deg, #38e8ff, #0284c7);
+  border: 1px solid #7dd3fc;
+  padding: 1px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(56, 232, 255, 0.65);
+  animation: ignitionPulse 1.5s ease-in-out infinite;
+}
+.brand-new-ver.hidden {
+  display: none;
+}
