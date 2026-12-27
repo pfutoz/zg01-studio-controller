@@ -7,7 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const { execFile } = require('child_process');
-const { app, BrowserWindow, ipcMain, dialog, desktopCapturer, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, desktopCapturer, session, shell, Tray, Menu } = require('electron');
 const { YsusbTransport } = require('./ysusb-transport');
 const protocol = require('./zg01-protocol');
 const { parseZgPresetFile } = require('./zgpreset-parser');
@@ -43,7 +43,116 @@ for (const c of controlMap) {
 let mainWindow = null;
 let hardwareWindow = null;
 let helpManualWindow = null;
+let tray = null;
+let isQuitting = false;
+let trayNotifiedOnce = false;
 let hwAlwaysOnTop = false;
+
+const DEFAULT_APP_SETTINGS = {
+  closeBehavior: 'ask', // 'ask' | 'tray' | 'quit'
+  autoCheckUpdate: true,
+  showLiveSpectrum: true,
+  showSyncToast: false,
+  themeMode: 'bridge', // 'bridge' | 'std'
+  lang: 'ja', // 'ja' | 'en'
+};
+
+function getAppSettingsPath() {
+  return path.join(app.getPath('userData'), 'app-settings.json');
+}
+
+function loadAppSettings() {
+  try {
+    const p = getAppSettingsPath();
+    if (!fs.existsSync(p)) return { ...DEFAULT_APP_SETTINGS };
+    const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
+    return { ...DEFAULT_APP_SETTINGS, ...(raw || {}) };
+  } catch (_) {
+    return { ...DEFAULT_APP_SETTINGS };
+  }
+}
+
+let appSettings = { ...DEFAULT_APP_SETTINGS };
+
+function saveAppSettings(patch) {
+  appSettings = { ...appSettings, ...(patch || {}) };
+  try {
+    fs.writeFileSync(getAppSettingsPath(), JSON.stringify(appSettings, null, 2), 'utf8');
+  } catch (_) {}
+  return appSettings;
+}
+
+function showMainWindowFromTray() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function ensureTray() {
+  if (tray && !tray.isDestroyed()) return tray;
+  tray = new Tray(getIconPath());
+  tray.setToolTip('ZG01 Studio Controller');
+  const rebuildMenu = () => {
+    const micMuted = Boolean(stateValues[1]);
+    const menu = Menu.buildFromTemplate([
+      { label: 'ZG01 Studio を開く', click: () => showMainWindowFromTray() },
+      {
+        label: '設定を開く',
+        click: () => {
+          showMainWindowFromTray();
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('zg01:open-settings');
+          }
+        },
+      },
+      { type: 'separator' },
+      {
+        label: micMuted ? '✓ MIC ミュート中（クリックで解除）' : 'MIC ミュート',
+        click: () => {
+          const next = stateValues[1] ? 0 : 1;
+          stateValues[1] = next;
+          transport.writeParam(1, next);
+          broadcastToWindows('zg01:param-changed', { updates: { 1: next }, source: 'app' });
+          rebuildMenu();
+        },
+      },
+      { type: 'separator' },
+      {
+        label: '完全終了',
+        click: () => {
+          isQuitting = true;
+          app.quit();
+        },
+      },
+    ]);
+    tray.setContextMenu(menu);
+  };
+  rebuildMenu();
+  tray.on('click', () => showMainWindowFromTray());
+  tray.on('double-click', () => showMainWindowFromTray());
+  tray.on('right-click', () => rebuildMenu());
+  return tray;
+}
+
+function hideToTray() {
+  ensureTray();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.hide();
+  }
+  if (!trayNotifiedOnce && tray && typeof tray.displayBalloon === 'function') {
+    trayNotifiedOnce = true;
+    try {
+      tray.displayBalloon({
+        title: 'ZG01 Studio Controller',
+        content: 'タスクトレイに常駐しました。アイコンをクリックすると画面を再表示できます。',
+      });
+    } catch (_) {}
+  }
+}
 let gpuVcBridge = null;
 let songRecognizer = null;
 const winAudioRouter = new WinAudioRouter();
@@ -276,6 +385,23 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+  mainWindow.on('close', (e) => {
+    if (isQuitting) return;
+    if (appSettings.closeBehavior === 'tray') {
+      e.preventDefault();
+      hideToTray();
+      return;
+    }
+    if (appSettings.closeBehavior === 'ask') {
+      e.preventDefault();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('zg01:ask-close-action');
+      }
+      return;
+    }
+    // 'quit'
+    isQuitting = true;
+  });
   mainWindow.on('closed', () => {
     mainWindow = null;
     if (hardwareWindow && !hardwareWindow.isDestroyed()) {
@@ -741,6 +867,7 @@ function startControlBridgeServer() {
 
 if (gotSingleInstanceLock) {
 app.whenReady().then(() => {
+  appSettings = loadAppSettings();
   startControlBridgeServer();
   // Windows システム再生音（WASAPI ループバック）をダイアログ無しで Web Audio API へ渡す設定
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
@@ -759,8 +886,12 @@ app.whenReady().then(() => {
   createWindow();
   // Auto-connect to ZG01 on startup
   setTimeout(() => transport.connect(), 300);
-  // 起動 4 秒後にバックグラウンドで静かに最新リリースを確認
-  setTimeout(() => autoUpdater.checkForUpdates({ silent: true }), 4000);
+  // 起動 4 秒後にバックグラウンドで静かに最新リリースを確認（設定が ON の場合のみ）
+  setTimeout(() => {
+    if (appSettings.autoCheckUpdate !== false) {
+      autoUpdater.checkForUpdates({ silent: true });
+    }
+  }, 4000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -777,12 +908,36 @@ app.on('second-instance', () => {
   }
 });
 
+// ---- アプリ設定 ＆ 終了動作 IPC ハンドラ ----
+ipcMain.handle('zg01:settings-get', () => appSettings);
+ipcMain.handle('zg01:settings-save', (_e, patch) => {
+  const next = saveAppSettings(patch);
+  if (next.closeBehavior === 'tray') ensureTray();
+  return next;
+});
+ipcMain.handle('zg01:app-close-action', (_e, { action, remember }) => {
+  if (remember && (action === 'tray' || action === 'quit')) {
+    saveAppSettings({ closeBehavior: action });
+  }
+  if (action === 'tray') {
+    hideToTray();
+    return { ok: true, action: 'tray' };
+  }
+  if (action === 'quit') {
+    isQuitting = true;
+    app.quit();
+    return { ok: true, action: 'quit' };
+  }
+  return { ok: false };
+});
+
 // ---- 自動アップデート IPC ハンドラ ----
 ipcMain.handle('zg01:updater-get-state', () => autoUpdater.getState());
 ipcMain.handle('zg01:updater-check', async () => autoUpdater.checkForUpdates({ silent: false }));
 ipcMain.handle('zg01:updater-download', async () => autoUpdater.downloadUpdate());
 ipcMain.handle('zg01:updater-install', () => {
   const res = autoUpdater.installDownloadedUpdate(() => {
+    isQuitting = true;
     winAudioRouter.restoreSyncOnQuit();
     transport.disconnect();
     if (gpuVcBridge) gpuVcBridge.stopServer();
@@ -804,6 +959,7 @@ ipcMain.handle('zg01:updater-install-manual-exe', async () => {
   }
   const exePath = r.filePaths[0];
   try {
+    isQuitting = true;
     winAudioRouter.restoreSyncOnQuit();
     transport.disconnect();
     if (gpuVcBridge) gpuVcBridge.stopServer();
@@ -817,11 +973,17 @@ ipcMain.handle('zg01:updater-install-manual-exe', async () => {
     setTimeout(() => app.quit(), 250);
     return { ok: true, exePath };
   } catch (err) {
+    isQuitting = false;
     return { ok: false, error: err.message };
   }
 });
 
 app.on('before-quit', () => {
+  isQuitting = true;
+  if (tray && !tray.isDestroyed()) {
+    tray.destroy();
+    tray = null;
+  }
   winAudioRouter.restoreSyncOnQuit();
   transport.disconnect();
   if (gpuVcBridge) gpuVcBridge.stopServer();

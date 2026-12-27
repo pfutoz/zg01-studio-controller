@@ -4070,3 +4070,441 @@ body.theme-bridge .scene-tone-safe .scene-apply-btn {
 .brand-new-ver.hidden {
   display: none;
 }
+
+
+/* =========================================================================
+   ライトデザイン設定画面（非ダーク）＆ 終了確認ダイアログ ＆ Live Spectrum 非表示制御
+   ========================================================================= */
+body.hide-live-spectrum .spec-foot-left,
+body.hide-live-spectrum .spec-foot-canvas-wrap,
+body.hide-live-spectrum #btn-fft-footer {
+  display: none !important;
+}
+body.hide-live-spectrum .spectrum-footer {
+  height: 30px;
+  min-height: 30px;
+  justify-content: flex-end;
+  padding: 2px 12px;
+}
+
+.btn-settings-top {
+  font-weight: 700;
+}
+.btn-settings-top.has-update {
+  border-color: #38e8ff !important;
+  color: #38e8ff !important;
+  box-shadow: 0 0 10px rgba(56, 232, 255, 0.45);
+}
+
+/* 設定モーダル背景＆ウィンドウ（完全ライトテーマ） */
+.light-settings-modal,
+.light-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  font-family: "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
+  color: #0f172a;
+}
+.light-settings-modal.hidden,
+.light-dialog-backdrop.hidden {
+  display: none !important;
+}
+
+.ls-window {
+  width: 780px;
+  max-width: 96vw;
+  height: 540px;
+  max-height: 90vh;
+  background: #f5f7fb;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #0f172a;
+}
+
+.ls-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+.ls-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ls-gear {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #bfdbfe;
+}
+.ls-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.ls-header p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+.ls-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ls-close-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.ls-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 196px 1fr;
+  min-height: 0;
+}
+.ls-sidebar {
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ls-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.ls-nav-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.ls-nav-btn.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+  font-weight: 700;
+}
+.ls-nav-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  display: inline-block;
+}
+.ls-nav-dot.hidden {
+  display: none;
+}
+
+.ls-content {
+  padding: 18px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ls-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ls-pane.hidden {
+  display: none;
+}
+
+.ls-card {
+  background: #ffffff;
+  border: 1px solid #dbe2ec;
+  border-radius: 10px;
+  padding: 15px 18px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+.ls-card h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.ls-card p {
+  margin: 0;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.55;
+}
+.ls-card code {
+  background: #f1f5f9;
+  color: #1d4ed8;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: Consolas, monospace;
+  font-size: 11.5px;
+}
+.ls-card-head {
+  margin-bottom: 12px;
+}
+.ls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* ライト用ラジオカード */
+.ls-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ls-radio-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #e2e8f0;
+  background: #f8fafc;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.ls-radio-card:hover {
+  border-color: #93c5fd;
+  background: #f0f7ff;
+}
+.ls-radio-card:has(input:checked) {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+.ls-radio-card input[type="radio"] {
+  margin-top: 3px;
+  accent-color: #2563eb;
+  width: 15px;
+  height: 15px;
+}
+.ls-radio-card strong {
+  display: block;
+  font-size: 13px;
+  color: #0f172a;
+}
+.ls-radio-card span {
+  display: block;
+  font-size: 11.5px;
+  color: #475569;
+  margin-top: 2px;
+}
+
+/* ライト用スライドトグルスイッチ */
+.ls-switch {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.ls-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.ls-slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background 0.18s;
+}
+.ls-slider::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s;
+}
+.ls-switch input:checked + .ls-slider {
+  background: #2563eb;
+}
+.ls-switch input:checked + .ls-slider::before {
+  transform: translateX(20px);
+}
+
+/* ライト用セグメント切替 */
+.ls-seg {
+  display: inline-flex;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.ls-seg-btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ls-seg-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.35);
+}
+
+/* ライト用ボタン＆プログレスバー */
+.ls-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.ls-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ls-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+.ls-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ls-btn-primary {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+.ls-btn-primary:hover {
+  background: #1d4ed8;
+}
+.ls-btn-success {
+  background: #059669;
+  border-color: #047857;
+  color: #ffffff;
+}
+.ls-btn-success:hover {
+  background: #047857;
+}
+.ls-btn-danger {
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+.ls-btn-danger:hover {
+  background: #b91c1c;
+}
+.ls-btn.hidden {
+  display: none;
+}
+
+.ls-progress {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.ls-progress.hidden {
+  display: none;
+}
+.ls-progress-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #2563eb, #10b981);
+  transition: width 0.15s ease;
+}
+
+/* ライト用クローズ確認ダイアログ */
+.light-dialog-card {
+  width: 450px;
+  max-width: 92vw;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 20px 22px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+  color: #0f172a;
+}
+.light-dialog-card h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.light-dialog-card p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.6;
+}
+.ld-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 12.5px;
+  color: #334155;
+  cursor: pointer;
+}
+.ld-remember input {
+  accent-color: #2563eb;
+  width: 15px;
+  height: 15px;
+}
+.ld-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

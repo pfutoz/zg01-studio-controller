@@ -39,6 +39,22 @@ contextBridge.exposeInMainWorld('zg01', {
   },
   openExternal: (url) => ipcRenderer.invoke('zg01:open-external', url),
   openHelpManual: () => ipcRenderer.invoke('zg01:open-help-manual'),
+  // アプリ設定 ＆ 終了/タスクトレイ常駐制御
+  settings: {
+    get: () => ipcRenderer.invoke('zg01:settings-get'),
+    save: (patch) => ipcRenderer.invoke('zg01:settings-save', patch),
+  },
+  appCloseAction: (action, remember = false) => ipcRenderer.invoke('zg01:app-close-action', { action, remember }),
+  onAskCloseAction: (cb) => {
+    const fn = () => cb();
+    ipcRenderer.on('zg01:ask-close-action', fn);
+    return () => ipcRenderer.removeListener('zg01:ask-close-action', fn);
+  },
+  onOpenSettings: (cb) => {
+    const fn = () => cb();
+    ipcRenderer.on('zg01:open-settings', fn);
+    return () => ipcRenderer.removeListener('zg01:open-settings', fn);
+  },
   // 自動アップデート（GitHub Releases）
   updater: {
     getState: () => ipcRenderer.invoke('zg01:updater-get-state'),

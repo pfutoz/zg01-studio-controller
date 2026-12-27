@@ -15,7 +15,7 @@
         <div>
           <div class="brand-title-row">
             <div class="brand-title" id="brand-title">ZG01 STUDIO</div>
-            <span class="brand-ver" id="brand-ver">v0.9.902</span>
+            <span class="brand-ver" id="brand-ver">v0.9.903</span>
             <button class="brand-new-ver hidden" id="brand-new-ver" title="新バージョンがあります — クリックしてアップデート">NEW</button>
           </div>
           <div class="brand-sub" id="conn-text">Connecting to Yamaha ZG01 / ZG02...</div>
@@ -58,15 +58,7 @@
         <button class="btn-action" id="btn-reconnect" data-i18n="btn.reconnect" title="Reconnect USB bulk interface">再接続</button>
         <button class="btn-action btn-help-q" id="btn-help-open" data-help-tab="devices" title="IN/OUT 配線＆デバイス解説ガイドを開く">?</button>
         <button class="btn-action" id="btn-full-help-open" title="全機能の画面イメージ付き HTML 総合マニュアルを別ウィンドウで開く (F1キー)">総合HELP (F1)</button>
-        <button class="btn-action" id="btn-check-update" title="自動・手動アップデート管理（GitHub最新確認／ローカル .exe から手動更新）">アップデート</button>
-        <div class="seg-switch" id="theme-mode-switch" title="アナログコンソール (ANALOG) / 標準ダーク (STD) 切替">
-          <button class="seg-btn active" data-theme-mode="bridge">ANALOG</button>
-          <button class="seg-btn" data-theme-mode="std">STD</button>
-        </div>
-        <div class="seg-switch" title="Language / 表示言語">
-          <button class="seg-btn lang-btn" data-lang="ja">JP</button>
-          <button class="seg-btn lang-btn" data-lang="en">EN</button>
-        </div>
+        <button class="btn-action btn-settings-top" id="btn-settings-open" title="設定画面を開く（終了動作・常駐・デザイン・言語・Live Spectrum・アップデート）">⚙ 設定</button>
       </div>
     </header>
 
@@ -1400,29 +1392,176 @@
       </div>
     </div>
 
-    <!-- Manual & Auto Update Modal -->
-    <div class="modal-backdrop hidden" id="update-modal">
-      <div class="modal-card help-modal-card" style="max-width:560px">
-        <div class="modal-head">
-          <h3>アップデート管理（自動 / 手動）</h3>
-          <button class="btn-mini" id="btn-update-modal-close">✕ 閉じる</button>
-        </div>
-        <div class="help-box help-box-accent" style="margin-bottom:10px">
-          <h4>① オンライン確認（GitHub Releases）</h4>
-          <p id="upd-modal-status" style="margin:4px 0 8px">現在バージョンを確認中...</p>
-          <div class="ub-progress hidden" id="upd-modal-progress" style="width:100%;margin-bottom:8px">
-            <div class="ub-progress-fill" id="upd-modal-progress-fill"></div>
+    <!-- Light-Design Settings Modal (非ダーク・明るい設定画面) -->
+    <div class="light-settings-modal hidden" id="settings-modal">
+      <div class="ls-window">
+        <div class="ls-header">
+          <div class="ls-title-group">
+            <span class="ls-gear">⚙</span>
+            <div>
+              <h2>アプリ設定</h2>
+              <p>終了動作・外観・表示・アップデートなどの環境設定</p>
+            </div>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-            <button class="btn-action btn-primary" id="btn-upd-manual-check">今すぐ最新を手動確認</button>
-            <button class="btn-action hidden" id="btn-upd-modal-action">今すぐダウンロード＆更新</button>
-            <button class="btn-mini" id="btn-upd-open-releases">GitHub リリース一覧を開く</button>
+          <button class="ls-close-btn" id="btn-settings-close" title="閉じる">✕</button>
+        </div>
+
+        <div class="ls-body">
+          <!-- Left Category Sidebar -->
+          <aside class="ls-sidebar">
+            <button class="ls-nav-btn active" data-set-tab="general">一般・終了動作</button>
+            <button class="ls-nav-btn" data-set-tab="appearance">外観・表示</button>
+            <button class="ls-nav-btn" data-set-tab="update">アップデート <span class="ls-nav-dot hidden" id="ls-upd-dot"></span></button>
+          </aside>
+
+          <!-- Right Content Area -->
+          <div class="ls-content">
+            <!-- Pane 1: General & Close / Tray Behavior -->
+            <div class="ls-pane" data-set-pane="general">
+              <div class="ls-card">
+                <div class="ls-card-head">
+                  <h3>閉じる（×）ボタンの動作</h3>
+                  <p>ウィンドウ右上の × をクリックしたときに、完全終了するかタスクトレイに常駐するかを選びます。</p>
+                </div>
+                <div class="ls-radio-group" id="set-close-behavior-group">
+                  <label class="ls-radio-card">
+                    <input type="radio" name="set-close-behavior" value="ask" checked />
+                    <div>
+                      <strong>毎回確認する</strong>
+                      <span>閉じるたびに「タスクトレイに常駐 / 完全終了」を選択できます。</span>
+                    </div>
+                  </label>
+                  <label class="ls-radio-card">
+                    <input type="radio" name="set-close-behavior" value="tray" />
+                    <div>
+                      <strong>タスクトレイに常駐する</strong>
+                      <span>GPU EQ やソフトボイチェンを動かしたまま裏で待機します（トレイアイコンをクリックで再表示）。</span>
+                    </div>
+                  </label>
+                  <label class="ls-radio-card">
+                    <input type="radio" name="set-close-behavior" value="quit" />
+                    <div>
+                      <strong>完全終了する</strong>
+                      <span>ウィンドウを閉じるとアプリを完全に終了し、Windows オーディオ設定を元の状態に戻します。</span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div class="ls-card">
+                <div class="ls-row">
+                  <div>
+                    <h3>自動同期の通知トーストを表示</h3>
+                    <p>ZG01 本体から自動同期したときの <code>Synced 19 parameters</code> 通知を表示します（手動「同期」時は常に表示）。</p>
+                  </div>
+                  <label class="ls-switch">
+                    <input type="checkbox" id="set-show-sync-toast" />
+                    <span class="ls-slider"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Pane 2: Appearance & Display -->
+            <div class="ls-pane hidden" data-set-pane="appearance">
+              <div class="ls-card">
+                <div class="ls-row">
+                  <div>
+                    <h3>画面デザインテーマ</h3>
+                    <p>レトロ計器ベースの <strong>ANALOG コンソール</strong> と、シンプルな <strong>STD 標準ダーク</strong> を切り替えます。</p>
+                  </div>
+                  <div class="ls-seg" id="set-theme-switch">
+                    <button type="button" class="ls-seg-btn active" data-theme-mode="bridge">ANALOG</button>
+                    <button type="button" class="ls-seg-btn" data-theme-mode="std">STD（標準）</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ls-card">
+                <div class="ls-row">
+                  <div>
+                    <h3>表示言語 / Language</h3>
+                    <p>アプリ内のメニューやボタン表記を日本語 / English で切り替えます。</p>
+                  </div>
+                  <div class="ls-seg" id="set-lang-switch">
+                    <button type="button" class="ls-seg-btn lang-btn active" data-lang="ja">日本語 (JP)</button>
+                    <button type="button" class="ls-seg-btn lang-btn" data-lang="en">English (EN)</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ls-card">
+                <div class="ls-row">
+                  <div>
+                    <h3>Live Spectrum（下部 FFT スペクトラム）</h3>
+                    <p>画面下部のリアルタイム 60fps スペクトラム表示を ON / OFF します（OFF にすると画面が広くなり CPU 負荷も下がります）。</p>
+                  </div>
+                  <label class="ls-switch">
+                    <input type="checkbox" id="set-live-spectrum" checked />
+                    <span class="ls-slider"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Pane 3: Update (Auto & Manual) -->
+            <div class="ls-pane hidden" data-set-pane="update">
+              <div class="ls-card">
+                <div class="ls-row">
+                  <div>
+                    <h3>起動時に自動で最新バージョンを確認</h3>
+                    <p>アプリ起動時に GitHub Releases をバックグラウンドで確認し、新版があれば左上に通知します。</p>
+                  </div>
+                  <label class="ls-switch">
+                    <input type="checkbox" id="set-auto-update" checked />
+                    <span class="ls-slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="ls-card">
+                <div class="ls-card-head">
+                  <h3>オンライン確認（GitHub Releases）</h3>
+                  <p id="upd-modal-status">現在バージョンを確認中...</p>
+                </div>
+                <div class="ls-progress hidden" id="upd-modal-progress">
+                  <div class="ls-progress-fill" id="upd-modal-progress-fill"></div>
+                </div>
+                <div class="ls-btn-row">
+                  <button type="button" class="ls-btn ls-btn-primary" id="btn-upd-manual-check">今すぐ最新を手動確認</button>
+                  <button type="button" class="ls-btn ls-btn-success hidden" id="btn-upd-modal-action">今すぐダウンロード＆更新</button>
+                  <button type="button" class="ls-btn" id="btn-upd-open-releases">GitHub リリース一覧を開く</button>
+                </div>
+              </div>
+
+              <div class="ls-card">
+                <div class="ls-card-head">
+                  <h3>ローカルファイルから手動アップデート (.exe)</h3>
+                  <p>手元のインストーラ（<code>ZG01 Studio Controller Setup X.Y.Z.exe</code>）を選択して、オーディオ設定・USB を安全に復帰した上で上書き更新します。</p>
+                </div>
+                <div class="ls-btn-row">
+                  <button type="button" class="ls-btn" id="btn-upd-manual-exe">インストーラ (.exe) を選んで手動更新...</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-        <div class="help-box">
-          <h4>② ローカルファイルから手動アップデート (.exe)</h4>
-          <p style="margin:4px 0 8px">手元にあるインストーラ（例：<code>ZG01 Studio Controller Setup X.Y.Z.exe</code>）を選択して、Windows オーディオ設定・USB 接続を安全に復帰した上で上書き更新します。</p>
-          <button class="btn-action" id="btn-upd-manual-exe">インストーラ (.exe) を選んで手動更新...</button>
+      </div>
+    </div>
+
+    <!-- Light-Design Close Action Confirmation Dialog -->
+    <div class="light-dialog-backdrop hidden" id="close-confirm-modal">
+      <div class="light-dialog-card">
+        <h3>アプリの終了方法を選択</h3>
+        <p>ウィンドウを閉じるときの動作を選んでください。<br />タスクトレイに常駐させると、GPU EQ やボイチェンを動かしたまま裏で待機できます。</p>
+        <label class="ld-remember">
+          <input type="checkbox" id="chk-close-remember" />
+          <span>次回からこの選択を記憶する（設定画面でいつでも変更可能）</span>
+        </label>
+        <div class="ld-actions">
+          <button type="button" class="ls-btn ls-btn-primary" id="btn-close-to-tray">タスクトレイに常駐</button>
+          <button type="button" class="ls-btn ls-btn-danger" id="btn-close-quit">完全終了する</button>
+          <button type="button" class="ls-btn" id="btn-close-cancel">キャンセル</button>
         </div>
       </div>
     </div>

@@ -477,15 +477,17 @@
       attachThrustFader(el);
     });
 
-    // 4) 残りの横スライダーすべて → 真空管・圧力バーゲージ化
+    // 4) 残りの横スライダーすべて → 真空管・圧力バーゲージ化（ライト設定画面内は除外）
     root.querySelectorAll('input[type="range"]').forEach((el) => {
+      if (el.closest('.light-settings-modal, .light-dialog-backdrop')) return;
       if (!el.dataset.leijiUpgraded) {
         attachPressureBar(el);
       }
     });
 
-    // 5) 全チェックボックス → 六角ナット金属トグル＋電球ランプ化
+    // 5) 全チェックボックス → 六角ナット金属トグル＋電球ランプ化（ライト設定画面・確認ダイアログ内は除外）
     root.querySelectorAll('input[type="checkbox"]').forEach((el) => {
+      if (el.closest('.light-settings-modal, .light-dialog-backdrop')) return;
       if (!el.dataset.leijiUpgraded) {
         attachMetalToggle(el);
       }

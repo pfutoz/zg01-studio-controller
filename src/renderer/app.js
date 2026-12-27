@@ -144,7 +144,9 @@
     for (const [addrStr, val] of Object.entries(updates)) {
       notifyBindings(Number(addrStr), val);
     }
-    showToast(`Synced ${Object.keys(updates).length} parameters from ZG01`);
+    if (window.__appSettings?.showSyncToast) {
+      showToast(`ZG01 本体から ${Object.keys(updates).length} 項目を同期しました`);
+    }
   });
 
   // 物理操作（フェーダー・ノブ・1/2/3ボタン）や別ウィンドウからのリアルタイム変更を無音同期
@@ -3553,9 +3555,11 @@
   btnFftPlayback.addEventListener('click', () => togglePlaybackFft(false));
   btnFftFooter.addEventListener('click', () => togglePlaybackFft(false));
 
-  // 起動時にデフォルトで FFT Spectrum（再生音）＆ マイクメーターを自動 ON にする
+  // 起動時にデフォルトで FFT Spectrum（再生音）＆ マイクメーターを自動 ON にする（Live Spectrum 設定 OFF 時は開始しない）
   setTimeout(() => {
-    if (!analyzer.playback.active) togglePlaybackFft(true);
+    if (window.__appSettings?.showLiveSpectrum !== false && !analyzer.playback.active) {
+      togglePlaybackFft(true);
+    }
     if (!analyzer.mic.active) {
       analyzer.startMic().then(() => {
         btnFftMic.classList.add('active');
@@ -4261,10 +4265,169 @@
   });
 
   // =========================================================================
-  // 自動アップデート（GitHub Releases）UI 連携
+  // ライトデザイン設定画面（終了動作・常駐・外観・言語・Live Spectrum・アップデート）
   // =========================================================================
+  const settingsModal = document.getElementById('settings-modal');
+  const btnSettingsOpen = document.getElementById('btn-settings-open');
+  const btnSettingsClose = document.getElementById('btn-settings-close');
+  const lsUpdDot = document.getElementById('ls-upd-dot');
+  const chkSetShowSyncToast = document.getElementById('set-show-sync-toast');
+  const chkSetLiveSpectrum = document.getElementById('set-live-spectrum');
+  const chkSetAutoUpdate = document.getElementById('set-auto-update');
+
+  window.__appSettings = {
+    closeBehavior: 'ask',
+    autoCheckUpdate: true,
+    showLiveSpectrum: true,
+    showSyncToast: false,
+    themeMode: localStorage.getItem(THEME_STORAGE_KEY) || 'bridge',
+    lang: window.zgI18n?.getLang?.() || 'ja',
+  };
+
+  function switchSettingsTab(tabKey) {
+    settingsModal?.querySelectorAll('.ls-nav-btn[data-set-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.setTab === tabKey);
+    });
+    settingsModal?.querySelectorAll('.ls-pane[data-set-pane]').forEach((p) => {
+      p.classList.toggle('hidden', p.dataset.setPane !== tabKey);
+    });
+  }
+
+  function openSettingsModal(initialTab = 'general') {
+    switchSettingsTab(initialTab);
+    settingsModal?.classList.remove('hidden');
+    window.zg01?.updater?.getState().then((st) => {
+      if (typeof renderUpdaterState === 'function') renderUpdaterState(st);
+    });
+  }
+
+  function applyLiveSpectrumSetting(enabled) {
+    const on = enabled !== false;
+    document.body.classList.toggle('hide-live-spectrum', !on);
+    if (chkSetLiveSpectrum) chkSetLiveSpectrum.checked = on;
+    if (on && !analyzer.playback.active) {
+      togglePlaybackFft(true);
+    } else if (!on && analyzer.playback.active) {
+      togglePlaybackFft(true);
+    }
+  }
+
+  function syncSettingsUi(st) {
+    if (!st) return;
+    window.__appSettings = { ...window.__appSettings, ...st };
+    document.querySelectorAll('input[name="set-close-behavior"]').forEach((r) => {
+      r.checked = r.value === (st.closeBehavior || 'ask');
+    });
+    if (chkSetShowSyncToast) chkSetShowSyncToast.checked = Boolean(st.showSyncToast);
+    if (chkSetAutoUpdate) chkSetAutoUpdate.checked = st.autoCheckUpdate !== false;
+    const tm = st.themeMode === 'std' ? 'std' : 'bridge';
+    applyThemeMode(tm);
+    document.querySelectorAll('#set-theme-switch [data-theme-mode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.themeMode === tm);
+    });
+    if (st.lang && window.zgI18n) {
+      window.zgI18n.setLang(st.lang);
+      updateStatus(lastStatusObj);
+    }
+    document.querySelectorAll('#set-lang-switch [data-lang]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lang === (st.lang || 'ja'));
+    });
+    applyLiveSpectrumSetting(st.showLiveSpectrum !== false);
+  }
+
+  if (window.zg01?.settings) {
+    window.zg01.settings.get().then(syncSettingsUi);
+  }
+
+  btnSettingsOpen?.addEventListener('click', () => openSettingsModal('general'));
+  btnSettingsClose?.addEventListener('click', () => settingsModal?.classList.add('hidden'));
+  settingsModal?.addEventListener('click', (e) => {
+    if (e.target === settingsModal) settingsModal.classList.add('hidden');
+  });
+  settingsModal?.querySelectorAll('.ls-nav-btn[data-set-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchSettingsTab(btn.dataset.setTab));
+  });
+  window.zg01?.onOpenSettings?.(() => openSettingsModal('general'));
+
+  document.querySelectorAll('input[name="set-close-behavior"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return;
+      window.__appSettings.closeBehavior = radio.value;
+      window.zg01?.settings?.save({ closeBehavior: radio.value });
+    });
+  });
+  chkSetShowSyncToast?.addEventListener('change', () => {
+    window.__appSettings.showSyncToast = chkSetShowSyncToast.checked;
+    window.zg01?.settings?.save({ showSyncToast: chkSetShowSyncToast.checked });
+  });
+  chkSetAutoUpdate?.addEventListener('change', () => {
+    window.__appSettings.autoCheckUpdate = chkSetAutoUpdate.checked;
+    window.zg01?.settings?.save({ autoCheckUpdate: chkSetAutoUpdate.checked });
+  });
+  chkSetLiveSpectrum?.addEventListener('change', () => {
+    const on = chkSetLiveSpectrum.checked;
+    window.__appSettings.showLiveSpectrum = on;
+    applyLiveSpectrumSetting(on);
+    window.zg01?.settings?.save({ showLiveSpectrum: on });
+  });
+  document.querySelectorAll('#set-theme-switch [data-theme-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.themeMode;
+      applyThemeMode(mode);
+      document.querySelectorAll('#set-theme-switch [data-theme-mode]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.themeMode === mode);
+      });
+      window.__appSettings.themeMode = mode;
+      window.zg01?.settings?.save({ themeMode: mode });
+      showToast(mode === 'bridge' ? 'アナログコンソールモード (ANALOG)' : '標準ダークテーマ (STD)');
+    });
+  });
+  document.querySelectorAll('#set-lang-switch [data-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const lang = btn.dataset.lang;
+      window.zgI18n.setLang(lang);
+      updateStatus(lastStatusObj);
+      document.querySelectorAll('#set-lang-switch [data-lang]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.lang === lang);
+      });
+      window.__appSettings.lang = lang;
+      window.zg01?.settings?.save({ lang });
+    });
+  });
+
+  // 閉じる (×) 確認ダイアログ（ライトデザイン）
+  const closeConfirmModal = document.getElementById('close-confirm-modal');
+  const chkCloseRemember = document.getElementById('chk-close-remember');
+  window.zg01?.onAskCloseAction?.(() => {
+    if (chkCloseRemember) chkCloseRemember.checked = false;
+    closeConfirmModal?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-to-tray')?.addEventListener('click', async () => {
+    const remember = Boolean(chkCloseRemember?.checked);
+    closeConfirmModal?.classList.add('hidden');
+    if (remember) {
+      window.__appSettings.closeBehavior = 'tray';
+      document.querySelectorAll('input[name="set-close-behavior"]').forEach((r) => { r.checked = r.value === 'tray'; });
+    }
+    await window.zg01.appCloseAction('tray', remember);
+  });
+  document.getElementById('btn-close-quit')?.addEventListener('click', async () => {
+    const remember = Boolean(chkCloseRemember?.checked);
+    closeConfirmModal?.classList.add('hidden');
+    await window.zg01.appCloseAction('quit', remember);
+  });
+  document.getElementById('btn-close-cancel')?.addEventListener('click', () => {
+    closeConfirmModal?.classList.add('hidden');
+  });
+  closeConfirmModal?.addEventListener('click', (e) => {
+    if (e.target === closeConfirmModal) closeConfirmModal.classList.add('hidden');
+  });
+
+  // =========================================================================
+  // 自動・手動アップデート（GitHub Releases）UI 連携（設定画面内へ統合）
+  // =========================================================================
+  let renderUpdaterState = () => {};
   if (window.zg01?.updater) {
-    const btnCheckUpdate = document.getElementById('btn-check-update');
     const ubBanner = document.getElementById('update-banner');
     const ubMsg = document.getElementById('ub-msg');
     const ubProg = document.getElementById('ub-progress');
@@ -4272,7 +4435,6 @@
     const btnUbAction = document.getElementById('btn-ub-action');
     const btnUbRelease = document.getElementById('btn-ub-release');
     const btnUbDismiss = document.getElementById('btn-ub-dismiss');
-    const updModal = document.getElementById('update-modal');
     const updModalStatus = document.getElementById('upd-modal-status');
     const updModalProg = document.getElementById('upd-modal-progress');
     const updModalProgFill = document.getElementById('upd-modal-progress-fill');
@@ -4280,14 +4442,13 @@
     const btnUpdModalAction = document.getElementById('btn-upd-modal-action');
     const btnUpdOpenReleases = document.getElementById('btn-upd-open-releases');
     const btnUpdManualExe = document.getElementById('btn-upd-manual-exe');
-    const btnUpdModalClose = document.getElementById('btn-update-modal-close');
     const brandVerEl = document.getElementById('brand-ver');
     const brandNewVerBtn = document.getElementById('brand-new-ver');
 
     let latestUpdaterState = null;
     let manualCheckRequested = false;
 
-    function renderUpdaterState(st) {
+    renderUpdaterState = function (st) {
       if (!st) return;
       latestUpdaterState = st;
       const hasNew = st.status === 'available' || st.status === 'downloaded' || st.status === 'downloading';
@@ -4300,14 +4461,14 @@
           brandNewVerBtn.textContent = st.status === 'downloading'
             ? `DL ${st.progress || 0}%`
             : `NEW v${st.latestVersion}`;
-          brandNewVerBtn.title = `新バージョン v${st.latestVersion} が利用可能です — クリックしてアップデート`;
+          brandNewVerBtn.title = `新バージョン v${st.latestVersion} が利用可能です — クリックして設定のアップデートを開く`;
         }
       }
-      if (btnCheckUpdate) {
-        btnCheckUpdate.classList.toggle('has-update', st.status === 'available' || st.status === 'downloaded');
-        btnCheckUpdate.textContent = st.status === 'checking'
-          ? '確認中...'
-          : (st.status === 'available' || st.status === 'downloaded' ? `更新あり v${st.latestVersion}` : 'アップデート');
+      if (btnSettingsOpen) {
+        btnSettingsOpen.classList.toggle('has-update', st.status === 'available' || st.status === 'downloaded');
+      }
+      if (lsUpdDot) {
+        lsUpdDot.classList.toggle('hidden', !(st.status === 'available' || st.status === 'downloaded'));
       }
 
       // モーダル内のステータス同期
@@ -4413,17 +4574,8 @@
       }
     };
 
-    btnCheckUpdate?.addEventListener('click', () => {
-      updModal?.classList.remove('hidden');
-      window.zg01.updater.getState().then(renderUpdaterState);
-    });
     brandNewVerBtn?.addEventListener('click', () => {
-      updModal?.classList.remove('hidden');
-      window.zg01.updater.getState().then(renderUpdaterState);
-    });
-    btnUpdModalClose?.addEventListener('click', () => updModal?.classList.add('hidden'));
-    updModal?.addEventListener('click', (e) => {
-      if (e.target === updModal) updModal.classList.add('hidden');
+      openSettingsModal('update');
     });
 
     btnUpdManualCheck?.addEventListener('click', async () => {
