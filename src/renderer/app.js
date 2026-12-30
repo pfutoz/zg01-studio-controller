@@ -140,13 +140,22 @@
   });
   window.zgI18n.applyDomI18n(document);
 
+  function flashConnDotSync() {
+    const dot = document.getElementById('conn-dot');
+    if (!dot) return;
+    dot.classList.remove('sync-blink');
+    // リフローして連続同期時も確実に再点滅させる
+    void dot.offsetWidth;
+    dot.classList.add('sync-blink');
+    clearTimeout(flashConnDotSync._t);
+    flashConnDotSync._t = setTimeout(() => dot.classList.remove('sync-blink'), 1000);
+  }
+
   window.zg01.onStateUpdated((updates) => {
     for (const [addrStr, val] of Object.entries(updates)) {
       notifyBindings(Number(addrStr), val);
     }
-    if (window.__appSettings?.showSyncToast) {
-      showToast(`ZG01 本体から ${Object.keys(updates).length} 項目を同期しました`);
-    }
+    flashConnDotSync();
   });
 
   // 物理操作（フェーダー・ノブ・1/2/3ボタン）や別ウィンドウからのリアルタイム変更を無音同期

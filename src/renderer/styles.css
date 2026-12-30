@@ -4783,3 +4783,20 @@ body.hide-live-spectrum .spectrum-footer {
   border: 1px solid #1e2a3d;
   cursor: crosshair;
 }
+
+
+/* 本体同期成功時：左肩の接続ドットを赤く3回点滅させる */
+.brand-dot.sync-blink {
+  animation: connDotSyncBlink 0.3s ease-in-out 3;
+}
+@keyframes connDotSyncBlink {
+  0%, 100% {
+    background: #34d399;
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+  }
+  50% {
+    background: #ef4444;
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.98);
+    transform: scale(1.22);
+  }
+}
