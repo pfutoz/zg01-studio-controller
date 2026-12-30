@@ -4125,40 +4125,6 @@
   document.querySelectorAll('#top-viz-mode-switch [data-top-viz]').forEach((btn) => {
     btn.addEventListener('click', () => applyTopVizMode(btn.dataset.topViz));
   });
-
-  // ビジュアライザー解析ソース切替：PC再生音 (WASAPI ループバック) / HDMI (ZG01 Streaming 入力)
-  async function applyVizSourceMode(srcMode, userTriggered = false) {
-    const mode = srcMode === 'hdmi' ? 'hdmi' : 'loopback';
-    document.querySelectorAll('#top-viz-src-switch [data-viz-src]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.vizSrc === mode);
-    });
-    try {
-      if (mode === 'hdmi') {
-        // ZG01 本体の HDMI → USB Streaming 送りを有効化（ミュート解除）
-        await window.zg01.setParamsBatch([
-          { address: 259, userValue: 0 }, // HDMI Mute OFF
-          { address: 281, userValue: 1 }, // HDMI Stream Out ON
-          { address: 275, userValue: 0 }, // Stream Out Mute OFF
-          { address: 374, userValue: 0 }, // To PC Streaming Mute OFF
-        ]);
-        notifyBindings(259, 0);
-        notifyBindings(281, 1);
-        notifyBindings(275, 0);
-        notifyBindings(374, 0);
-      }
-      await analyzer.switchPlaybackSource(mode);
-      if (userTriggered) {
-        showToast(mode === 'hdmi'
-          ? '解析ソース：HDMI (ZG01 Streaming) に切替しました（HDMI 1/2 の波形・コードを表示）'
-          : '解析ソース：PC 再生音 (WASAPI ループバック) に切替しました');
-      }
-    } catch (err) {
-      if (userTriggered) showToast(`解析ソース切替エラー: ${err.message}`);
-    }
-  }
-  document.querySelectorAll('#top-viz-src-switch [data-viz-src]').forEach((btn) => {
-    btn.addEventListener('click', () => applyVizSourceMode(btn.dataset.vizSrc, true));
-  });
   window.addEventListener('resize', () => {
     if (proViz && proViz.active) proViz.resize();
     if (musicViz && musicViz.active) musicViz.resize();

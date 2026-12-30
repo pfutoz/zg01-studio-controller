@@ -15,7 +15,7 @@
         <div>
           <div class="brand-title-row">
             <div class="brand-title" id="brand-title">ZG01 STUDIO</div>
-            <span class="brand-ver" id="brand-ver">v0.9.907</span>
+            <span class="brand-ver" id="brand-ver">v0.9.908</span>
             <button class="brand-new-ver hidden" id="brand-new-ver" title="新バージョンがあります — クリックしてアップデート">NEW</button>
           </div>
           <div class="brand-sub" id="conn-text">Connecting to Yamaha ZG01 / ZG02...</div>
@@ -92,13 +92,7 @@
         <!-- 1. ビジュアライザー切替バー（CRT スコープ / プロ・アナライザー） -->
         <div class="panel bridge-radar-panel">
           <div class="top-viz-bar">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-              <span class="top-viz-title">LIVE VISUALIZER</span>
-              <div class="seg-switch" id="top-viz-src-switch" title="ビジュアライザーの解析対象を切替（HDMI時はZG01のStreaming入力からステレオ波形を取得）">
-                <button class="seg-btn active" data-viz-src="loopback">ソース: PC再生音</button>
-                <button class="seg-btn hdmi-only" data-viz-src="hdmi">ソース: HDMI (ZG01)</button>
-              </div>
-            </div>
+            <span class="top-viz-title">LIVE VISUALIZER</span>
             <div class="seg-switch" id="top-viz-mode-switch" title="トップ画面のビジュアライザーを切り替え">
               <button class="seg-btn active" data-top-viz="crt">CRT スコープ</button>
               <button class="seg-btn" data-top-viz="pro">プロ・アナライザー (L/R・Vector・LUFS)</button>

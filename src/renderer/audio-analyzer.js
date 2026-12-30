@@ -8,8 +8,7 @@
  */
 class ZgAudioAnalyzer {
   constructor() {
-    this.playback = { ctx: null, stream: null, analyser: null, data: null, active: false, sourceMode: 'loopback' };
-    this.playbackSourceMode = 'loopback'; // 'loopback' | 'hdmi'
+    this.playback = { ctx: null, stream: null, analyser: null, data: null, active: false };
     this.mic = { ctx: null, stream: null, analyser: null, data: null, active: false };
     this.playbackCanvases = [];
     this.micCanvases = [];
@@ -43,58 +42,25 @@ class ZgAudioAnalyzer {
     return Math.max(-120, Math.min(0, 20 * Math.log10(rms)));
   }
 
-  /** Windows システム再生音（WASAPI ループバック）または ZG01 HDMI (Streaming入力) の FFT 解析を開始 */
-  async startPlayback(mode = this.playbackSourceMode) {
-    const targetMode = mode === 'hdmi' ? 'hdmi' : 'loopback';
-    if (this.playback.active && this.playback.sourceMode === targetMode) return true;
-    if (this.playback.active) this.stopPlayback();
-    this.playbackSourceMode = targetMode;
-
-    let stream;
-    let audioStreamForSource;
-    if (targetMode === 'hdmi') {
-      // ZG01 の HDMI 1/2 音声は USB 録音デバイス "Streaming (Yamaha ZG01)" からステレオ取得できる
-      try {
-        const tmp = await navigator.mediaDevices.getUserMedia({ audio: true });
-        tmp.getTracks().forEach((t) => t.stop());
-      } catch (_) {}
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const inputs = devices.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
-      const zgStream = inputs.find((d) => /streaming.*zg0/i.test(d.label))
-        || inputs.find((d) => /streaming.*yamaha/i.test(d.label));
-      if (!zgStream) {
-        throw new Error('Streaming (Yamaha ZG01) 入力デバイスが見つかりません（ZG01 が USB 接続されているか確認してください）');
-      }
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          deviceId: { exact: zgStream.deviceId },
-          channelCount: 2,
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-        video: false,
-      });
-      audioStreamForSource = stream;
-    } else {
-      stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
-      // 映像トラックは不要なので即座に停止（CPU/GPU節約）
-      stream.getVideoTracks().forEach((t) => t.stop());
-      const audioTracks = stream.getAudioTracks();
-      if (audioTracks.length === 0) {
-        throw new Error('システム音声のループバック取得に失敗しました');
-      }
-      audioStreamForSource = new MediaStream(audioTracks);
+  /** Windows システム再生音（WASAPI ループバック）の FFT 解析を開始 */
+  async startPlayback() {
+    if (this.playback.active) return true;
+    const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    // 映像トラックは不要なので即座に停止（CPU/GPU節約）
+    stream.getVideoTracks().forEach((t) => t.stop());
+    const audioTracks = stream.getAudioTracks();
+    if (audioTracks.length === 0) {
+      throw new Error('システム音声のループバック取得に失敗しました');
     }
 
     const ctx = new AudioContext({ sampleRate: 48000 });
-    const src = ctx.createMediaStreamSource(audioStreamForSource);
+    const src = ctx.createMediaStreamSource(new MediaStream(audioTracks));
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 4096;
     analyser.smoothingTimeConstant = 0.78;
     src.connect(analyser);
 
-    // プロ・ビジュアライザー用：独立ステレオ L / R 解析ノード（destination には繋がないためハウリングゼロ）
+    // プロ・ビジュアライザー用：独立ステレオ L / R 解析ノード
     const splitter = ctx.createChannelSplitter(2);
     const analyserL = ctx.createAnalyser();
     const analyserR = ctx.createAnalyser();
@@ -119,23 +85,15 @@ class ZgAudioAnalyzer {
       timeL: new Float32Array(analyserL.fftSize),
       timeR: new Float32Array(analyserR.fftSize),
       active: true,
-      sourceMode: targetMode,
     };
     this._ensureLoop();
     return true;
   }
 
-  async switchPlaybackSource(mode) {
-    this.playbackSourceMode = mode === 'hdmi' ? 'hdmi' : 'loopback';
-    this.stopPlayback();
-    return this.startPlayback(this.playbackSourceMode);
-  }
-
   stopPlayback() {
     if (this.playback.stream) this.playback.stream.getTracks().forEach((t) => t.stop());
     if (this.playback.ctx) this.playback.ctx.close().catch(() => {});
-    this.playback = { ctx: null, stream: null, analyser: null, data: null, active: false, sourceMode: 'loopback' };
-    this.playbackSourceMode = 'loopback'; // 'loopback' | 'hdmi'
+    this.playback = { ctx: null, stream: null, analyser: null, data: null, active: false };
     this.playbackCanvases.forEach((c) => c.setSpectrum(null));
     this.playbackListeners.forEach((fn) => fn(null, 48000));
     this._maybeStopLoop();
