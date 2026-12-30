@@ -15,7 +15,7 @@
         <div>
           <div class="brand-title-row">
             <div class="brand-title" id="brand-title">ZG01 STUDIO</div>
-            <span class="brand-ver" id="brand-ver">v0.9.903</span>
+            <span class="brand-ver" id="brand-ver">v0.9.907</span>
             <button class="brand-new-ver hidden" id="brand-new-ver" title="新バージョンがあります — クリックしてアップデート">NEW</button>
           </div>
           <div class="brand-sub" id="conn-text">Connecting to Yamaha ZG01 / ZG02...</div>
@@ -89,8 +89,26 @@
     <main class="workspace">
       <!-- TAB 0: QUICK STREAMING SETUP (一発設定・スタジオコンソール) -->
       <section class="view active" id="view-quick">
-        <!-- 1. CRT オーディオスコープ ＆ リアルタイム信号フロー ＆ 日本語ステータスバー -->
-        <div class="panel bridge-radar-panel" id="bridge-radar-container"></div>
+        <!-- 1. ビジュアライザー切替バー（CRT スコープ / プロ・アナライザー） -->
+        <div class="panel bridge-radar-panel">
+          <div class="top-viz-bar">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <span class="top-viz-title">LIVE VISUALIZER</span>
+              <div class="seg-switch" id="top-viz-src-switch" title="ビジュアライザーの解析対象を切替（HDMI時はZG01のStreaming入力からステレオ波形を取得）">
+                <button class="seg-btn active" data-viz-src="loopback">ソース: PC再生音</button>
+                <button class="seg-btn hdmi-only" data-viz-src="hdmi">ソース: HDMI (ZG01)</button>
+              </div>
+            </div>
+            <div class="seg-switch" id="top-viz-mode-switch" title="トップ画面のビジュアライザーを切り替え">
+              <button class="seg-btn active" data-top-viz="crt">CRT スコープ</button>
+              <button class="seg-btn" data-top-viz="pro">プロ・アナライザー (L/R・Vector・LUFS)</button>
+              <button class="seg-btn" data-top-viz="music">音楽解析 (Chords・NoteColor・指板・五線譜)</button>
+            </div>
+          </div>
+          <div id="bridge-radar-container"></div>
+          <div id="pro-visualizer-container" class="hidden"></div>
+          <div id="music-visualizer-container" class="hidden"></div>
+        </div>
 
         <!-- 2. クイック音量スロットル4連 ＆ Windows 既定 IN/OUT 直結バー -->
         <div class="bridge-quick-strip">
@@ -410,7 +428,8 @@
             <span class="vfx-engine-title">再生音 EQ エンジン</span>
             <div class="seg-switch" id="pb-engine-switch">
               <button class="seg-btn active" data-pb-engine="zg">ZG01 内蔵 DSP（14-Band · 0ms）</button>
-              <button class="seg-btn" data-pb-engine="gpu">GPU マスタリング EQ（31-Band Linear-Phase FIR）</button>
+              <button class="seg-btn" data-pb-engine="gpu">GPU マスタリング EQ（31-Band FIR）</button>
+              <button class="seg-btn" data-pb-engine="effetune">EffeTune WASM DSP（C++ SIMD）</button>
             </div>
           </div>
           <div class="vfx-engine-right">
@@ -549,6 +568,135 @@
 
           <p class="vfx-hint" style="margin-top:8px">
             <strong>使い方：</strong>Windows の既定の再生デバイスを <strong>CABLE Input (VB-Audio Virtual Cable)</strong> に切り替えて <strong>マスタリング EQ START</strong> を押すと、YouTube・Amazon Music・ゲームすべての音に 31-Band Linear-Phase FIR がかかり、<strong>スピーカー (Yamaha ZG01)</strong> から出力されます。
+          </p>
+        </div>
+
+        <!-- EffeTune Real C++ SIMD WASM DSP Engine Panel -->
+        <div class="panel gpu-eq-panel hidden" id="effetune-dsp-panel">
+          <div class="panel-header">
+            <h2>EffeTune WASM DSP エンジン <span class="badge">C++ SIMD · 126 KERNELS (MIT)</span></h2>
+            <div class="panel-controls">
+              <button class="btn-mini" id="btn-et-bypass">Bypass: OFF</button>
+              <button class="btn-action btn-primary btn-ignition" id="btn-et-toggle">EffeTune DSP START</button>
+            </div>
+          </div>
+
+          <!-- Audio Routing Row -->
+          <div class="soft-vc-io-grid" style="margin-bottom:10px">
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">入力（Windows 再生音: CABLE Output 推奨）</span></div>
+              <select class="mini-select" id="et-in-sel"></select>
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">出力先（スピーカー / ヘッドホン: Yamaha ZG01）</span></div>
+              <select class="mini-select" id="et-out-sel"></select>
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">エンジン状態</span></div>
+              <div class="mono-val" id="et-status-txt" style="text-align:left;color:var(--muted)">停止中（effetune-dsp.simd.wasm 待機）</div>
+            </div>
+            <div class="param-row" style="justify-content:flex-end">
+              <button class="btn-mini" id="btn-et-rescan">デバイス再取得</button>
+            </div>
+          </div>
+
+          <!-- EffeTune Curated Presets -->
+          <div class="vfx-variant-grid" id="et-presets-grid" style="margin-bottom:10px"></div>
+
+          <!-- Live C++ SIMD WASM DSP Chain Parameters -->
+          <div class="gpu-eq-fx-grid">
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">BassExtender（重低音拡張）</span><span class="param-val" id="et-val-bass">18%</span></div>
+              <input type="range" class="h-slider" id="et-sl-bass" min="0" max="100" step="1" value="18" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">Exciter（高域倍音・明瞭度）</span><span class="param-val" id="et-val-exciter">22%</span></div>
+              <input type="range" class="h-slider" id="et-sl-exciter" min="0" max="100" step="1" value="22" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">TubeSimulator（12AX7/EL84 真空管）</span><span class="param-val" id="et-val-tube">42%</span></div>
+              <input type="range" class="h-slider" id="et-sl-tube" min="0" max="100" step="1" value="42" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">DattorroPlateReverb（残響・空間）</span><span class="param-val" id="et-val-reverb">0%</span></div>
+              <input type="range" class="h-slider" id="et-sl-reverb" min="0" max="100" step="1" value="0" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">CrossfeedFilter（ヘッドホン自然定位）</span><span class="param-val" id="et-val-crossfeed">-6 dB</span></div>
+              <input type="range" class="h-slider" id="et-sl-crossfeed" min="-30" max="0" step="1" value="-6" />
+            </div>
+            <div class="param-row">
+              <div class="param-row-head"><span class="param-label">Output Volume（+BrickwallLimiter）</span><span class="param-val" id="et-val-volume">0.0 dB</span></div>
+              <input type="range" class="h-slider" id="et-sl-volume" min="-24" max="12" step="0.5" value="0" />
+            </div>
+          </div>
+
+          <!-- EffeTune Music Transform FX Rack (PitchShifterHQ / ModeSwap / JustIntonation / Swing / HarmonicEQ) -->
+          <div class="et-music-fx-rack">
+            <!-- 1. PitchShifterHQ -->
+            <div class="et-fx-box">
+              <div class="et-fx-head"><strong>PitchShifterHQ</strong><span class="badge">PITCH</span></div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">Pitch Shift (半音)</span><span class="param-val" id="et-val-pitch">0 st</span></div>
+                <input type="range" class="h-slider" id="et-sl-pitch" min="-6" max="6" step="1" value="0" />
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">Fine Tune (セント)</span><span class="param-val" id="et-val-fine">0 ¢</span></div>
+                <input type="range" class="h-slider" id="et-sl-fine" min="-50" max="50" step="1" value="0" />
+              </div>
+            </div>
+
+            <!-- 2. ModeSwap (長調↔短調) -->
+            <div class="et-fx-box">
+              <div class="et-fx-head">
+                <label class="inline-switch"><input type="checkbox" id="et-chk-modeswap" /><strong>ModeSwap（長調↔短調）</strong></label>
+              </div>
+              <div class="et-sel-row">
+                <select class="mini-select" id="et-sel-ms-input"><option value="Auto">Auto</option><option value="Major">Major→Minor</option><option value="Minor">Minor→Major</option></select>
+                <select class="mini-select" id="et-sel-ms-key"><option>C</option><option>C#</option><option>D</option><option>D#</option><option>E</option><option>F</option><option>F#</option><option>G</option><option>G#</option><option>A</option><option>A#</option><option>B</option></select>
+                <select class="mini-select" id="et-sel-ms-minor"><option value="Natural">Natural</option><option value="Harmonic">Harmonic</option><option value="Melodic">Melodic</option></select>
+              </div>
+            </div>
+
+            <!-- 3. JustIntonation (純正律) -->
+            <div class="et-fx-box">
+              <div class="et-fx-head">
+                <label class="inline-switch"><input type="checkbox" id="et-chk-justint" /><strong>JustIntonation（純正律）</strong></label>
+              </div>
+              <div class="et-sel-row">
+                <select class="mini-select" id="et-sel-ji-mode"><option value="Auto">Auto</option><option value="Major">Major</option><option value="Minor">Minor</option></select>
+                <select class="mini-select" id="et-sel-ji-key"><option>C</option><option>C#</option><option>D</option><option>D#</option><option>E</option><option>F</option><option>F#</option><option>G</option><option>G#</option><option>A</option><option>A#</option><option>B</option></select>
+              </div>
+            </div>
+
+            <!-- 4. RhythmAnalyzer -> Swing -->
+            <div class="et-fx-box">
+              <div class="et-fx-head">
+                <label class="inline-switch"><input type="checkbox" id="et-chk-swing" /><strong>Swing（Rhythm連携）</strong></label>
+                <label class="inline-switch" style="font-size:10.5px"><input type="checkbox" id="et-chk-metro" /><span>Click</span></label>
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">8th Swing</span><span class="param-val" id="et-val-sw8">+10.0%</span></div>
+                <input type="range" class="h-slider" id="et-sl-sw8" min="-12.5" max="12.5" step="0.5" value="10" />
+              </div>
+              <div class="param-row">
+                <div class="param-row-head"><span class="param-label">16th Swing</span><span class="param-val" id="et-val-sw16">0.0%</span></div>
+                <input type="range" class="h-slider" id="et-sl-sw16" min="-12.5" max="12.5" step="0.5" value="0" />
+              </div>
+            </div>
+
+            <!-- 5. HarmonicEQ (16倍音ドラッグEQ) -->
+            <div class="et-fx-box et-heq-box">
+              <div class="et-fx-head">
+                <label class="inline-switch"><input type="checkbox" id="et-chk-heq" /><strong>HarmonicEQ（1〜16倍音 EQ・ドラッグ調整）</strong></label>
+                <button type="button" class="btn-mini" id="btn-et-heq-flat">Flat</button>
+              </div>
+              <canvas id="et-heq-canvas" width="420" height="72"></canvas>
+            </div>
+          </div>
+
+          <p class="vfx-hint" style="margin-top:8px">
+            <strong>EffeTune WASM DSP 実稼働：</strong><code>effetune-dsp.simd.wasm</code>（C++ SIMD コンパイル済み AudioWorklet）上で <code>PitchShifterHQ → ModeSwap → JustIntonation → RhythmAnalyzer → Swing → HarmonicEQ → Mastering</code> の実 DSP チェーン＋ <code>NoteSpectrogram / TuningMeter</code> テレメトリを駆動します。
           </p>
         </div>
 
@@ -1582,6 +1730,9 @@
   <script src="zg01-hardware-view.js"></script>
   <script src="cyber-controls.js"></script>
   <script src="cyber-core-viz.js"></script>
+  <script src="pro-visualizer.js"></script>
+  <script src="music-visualizer.js"></script>
+  <script type="module" src="effetune-dsp-engine.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

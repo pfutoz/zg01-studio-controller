@@ -4508,3 +4508,278 @@ body.hide-live-spectrum .spectrum-footer {
   justify-content: flex-end;
   gap: 8px;
 }
+
+
+/* =========================================================================
+   トップ画面ビジュアライザー切替バー ＆ プロ・マスタリングビジュアライザー (3連)
+   ========================================================================= */
+.top-viz-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+.top-viz-title {
+  font-family: Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--bridge-accent, #38bdf8);
+}
+
+#pro-visualizer-container.hidden,
+#bridge-radar-container.hidden {
+  display: none !important;
+}
+
+.pro-viz-layout {
+  display: grid;
+  grid-template-columns: 1.85fr 1fr;
+  gap: 10px;
+  height: 292px;
+}
+@media (max-width: 960px) {
+  .pro-viz-layout {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+}
+.pro-viz-card {
+  background: #090d14;
+  border: 1px solid #243247;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.pro-viz-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: #0e1522;
+  border-bottom: 1px solid #1e2a3d;
+  font-size: 10px;
+}
+.pv-title {
+  font-family: Consolas, monospace;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #cbd5e1;
+}
+.pv-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.pv-leg-l { color: #f97316; }
+.pv-leg-r { color: #38bdf8; }
+
+.pro-viz-right-col {
+  display: grid;
+  grid-template-rows: 1.45fr 1fr;
+  gap: 8px;
+  min-height: 0;
+}
+.pro-viz-canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.pro-viz-canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+
+/* =========================================================================
+   音楽解析ビジュアライザー (Chords & Key / NoteColor / LiveStaff / Fretboard / Tuner / BPM)
+   ＆ EffeTune 音楽変換 FX ラック
+   ========================================================================= */
+#music-visualizer-container.hidden {
+  display: none !important;
+}
+.music-viz-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .music-viz-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.mv-card {
+  background: #090d14;
+  border: 1px solid #243247;
+  border-radius: 9px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.mv-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  background: #0e1522;
+  border-bottom: 1px solid #1e2a3d;
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  color: #cbd5e1;
+  letter-spacing: 0.06em;
+}
+.mv-src-badge {
+  font-size: 9px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #1e293b;
+  color: #94a3b8;
+}
+.mv-src-badge.wasm {
+  background: rgba(52, 211, 153, 0.18);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+}
+.mv-chord-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  min-height: 74px;
+}
+.mv-chord-main {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  text-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+}
+.mv-key-sub {
+  text-align: right;
+}
+.mv-key-sub span {
+  display: block;
+  font-size: 9.5px;
+  color: #64748b;
+  font-weight: 800;
+}
+.mv-key-sub strong {
+  font-size: 16px;
+  color: #f8fafc;
+}
+.mv-tb-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px;
+  gap: 10px;
+}
+.mv-beat-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.mv-beat-leds {
+  display: flex;
+  gap: 5px;
+}
+.mv-beat-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #141e2e;
+  border: 1px solid #334155;
+  color: #64748b;
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mv-beat-dot.lit {
+  background: #ffb020;
+  border-color: #fef3c7;
+  color: #090d14;
+  box-shadow: 0 0 10px rgba(255, 176, 32, 0.8);
+}
+.mv-a4-label {
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  color: #94a3b8;
+}
+.mv-canvas-wrap {
+  height: 92px;
+  width: 100%;
+  position: relative;
+}
+.mv-canvas-wrap.fret-wrap {
+  height: 112px;
+}
+.mv-canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mv-fret-card {
+  grid-column: 1 / -1;
+}
+
+/* EffeTune 音楽変換エフェクターラック */
+.et-music-fx-rack {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+@media (max-width: 960px) {
+  .et-music-fx-rack {
+    grid-template-columns: 1fr;
+  }
+}
+.et-fx-box {
+  background: rgba(8, 14, 22, 0.65);
+  border: 1px solid #263547;
+  border-radius: 8px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.et-fx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #f1f5f9;
+}
+.et-sel-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.et-sel-row .mini-select {
+  flex: 1;
+  min-width: 82px;
+}
+.et-heq-box {
+  grid-column: 1 / -1;
+}
+#et-heq-canvas {
+  width: 100%;
+  height: 76px;
+  border-radius: 6px;
+  border: 1px solid #1e2a3d;
+  cursor: crosshair;
+}

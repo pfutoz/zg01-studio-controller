@@ -2896,13 +2896,17 @@
       }
     });
 
+    const effetuneDspPanel = document.getElementById('effetune-dsp-panel');
     document.querySelectorAll('#pb-engine-switch .seg-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const isGpu = btn.dataset.pbEngine === 'gpu';
+        const mode = btn.dataset.pbEngine;
+        const isGpu = mode === 'gpu';
+        const isEt = mode === 'effetune';
         document.querySelectorAll('#pb-engine-switch .seg-btn').forEach((x) => x.classList.toggle('active', x === btn));
         gpuEqPanel.classList.toggle('hidden', !isGpu);
-        zgPbDspContainer.classList.toggle('hidden', isGpu);
-        if (isGpu) {
+        if (effetuneDspPanel) effetuneDspPanel.classList.toggle('hidden', !isEt);
+        zgPbDspContainer.classList.toggle('hidden', isGpu || isEt);
+        if (isGpu || isEt) {
           if (chkPbGpuAutoBypass?.checked) {
             await window.zg01.setParamsBatch([
               { address: 238, userValue: 0 }, // Monitor 4B EQ OFF
@@ -2911,8 +2915,12 @@
             notifyBindings(238, 0);
             notifyBindings(213, 0);
           }
-          populateGpuEqDevices();
-          if (!gpuEqRaf) drawGpuEqCanvas();
+          if (isGpu) {
+            populateGpuEqDevices();
+            if (!gpuEqRaf) drawGpuEqCanvas();
+          } else if (isEt && window.__populateEffeTuneDevices) {
+            window.__populateEffeTuneDevices();
+          }
         } else {
           setTimeout(() => {
             if (monEqCanvas) monEqCanvas.resize();
@@ -4066,8 +4074,10 @@
     });
   });
 
-  // 1) トップページ中央：CRT オーディオスコープ ＆ 信号フロー
+  // 1) トップページ中央：CRT オーディオスコープ / プロ・アナライザー / 音楽解析（3切替対応）
   const bridgeRadarContainer = document.getElementById('bridge-radar-container');
+  const proVizContainer = document.getElementById('pro-visualizer-container');
+  const musicVizContainer = document.getElementById('music-visualizer-container');
   const bridgeViz = (bridgeRadarContainer && window.LeijiBridgeVisualizer)
     ? new window.LeijiBridgeVisualizer(bridgeRadarContainer, {
         onNavigateTab: (tabId) => {
@@ -4076,6 +4086,84 @@
       })
     : null;
   window.__bridgeViz = bridgeViz;
+
+  const proViz = (proVizContainer && window.ProMasteringVisualizer)
+    ? new window.ProMasteringVisualizer(proVizContainer, {
+        getStereoSource: () => (window.__effetuneDsp?.running ? window.__effetuneDsp : analyzer?.playback) || null,
+      })
+    : null;
+
+  const musicViz = (musicVizContainer && window.MusicAiVisualizer)
+    ? new window.MusicAiVisualizer(musicVizContainer, {
+        getEffeTune: () => window.__effetuneDsp || null,
+        getFallbackPlayback: () => analyzer?.playback || null,
+      })
+    : null;
+
+  const TOP_VIZ_STORAGE_KEY = 'zg_top_viz_mode';
+  function applyTopVizMode(mode) {
+    const m = (mode === 'pro' || mode === 'music') ? mode : 'crt';
+    bridgeRadarContainer?.classList.toggle('hidden', m !== 'crt');
+    proVizContainer?.classList.toggle('hidden', m !== 'pro');
+    musicVizContainer?.classList.toggle('hidden', m !== 'music');
+    document.querySelectorAll('#top-viz-mode-switch [data-top-viz]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.topViz === m);
+    });
+    if (proViz) {
+      proViz.setActive(m === 'pro');
+      if (m === 'pro') setTimeout(() => proViz.resize(), 20);
+    }
+    if (musicViz) {
+      musicViz.setActive(m === 'music');
+      if (m === 'music') setTimeout(() => musicViz.resize(), 20);
+    }
+    if ((m === 'pro' || m === 'music') && !analyzer.playback.active) {
+      togglePlaybackFft(true);
+    }
+    try { localStorage.setItem(TOP_VIZ_STORAGE_KEY, m); } catch (_) {}
+  }
+  document.querySelectorAll('#top-viz-mode-switch [data-top-viz]').forEach((btn) => {
+    btn.addEventListener('click', () => applyTopVizMode(btn.dataset.topViz));
+  });
+
+  // ビジュアライザー解析ソース切替：PC再生音 (WASAPI ループバック) / HDMI (ZG01 Streaming 入力)
+  async function applyVizSourceMode(srcMode, userTriggered = false) {
+    const mode = srcMode === 'hdmi' ? 'hdmi' : 'loopback';
+    document.querySelectorAll('#top-viz-src-switch [data-viz-src]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.vizSrc === mode);
+    });
+    try {
+      if (mode === 'hdmi') {
+        // ZG01 本体の HDMI → USB Streaming 送りを有効化（ミュート解除）
+        await window.zg01.setParamsBatch([
+          { address: 259, userValue: 0 }, // HDMI Mute OFF
+          { address: 281, userValue: 1 }, // HDMI Stream Out ON
+          { address: 275, userValue: 0 }, // Stream Out Mute OFF
+          { address: 374, userValue: 0 }, // To PC Streaming Mute OFF
+        ]);
+        notifyBindings(259, 0);
+        notifyBindings(281, 1);
+        notifyBindings(275, 0);
+        notifyBindings(374, 0);
+      }
+      await analyzer.switchPlaybackSource(mode);
+      if (userTriggered) {
+        showToast(mode === 'hdmi'
+          ? '解析ソース：HDMI (ZG01 Streaming) に切替しました（HDMI 1/2 の波形・コードを表示）'
+          : '解析ソース：PC 再生音 (WASAPI ループバック) に切替しました');
+      }
+    } catch (err) {
+      if (userTriggered) showToast(`解析ソース切替エラー: ${err.message}`);
+    }
+  }
+  document.querySelectorAll('#top-viz-src-switch [data-viz-src]').forEach((btn) => {
+    btn.addEventListener('click', () => applyVizSourceMode(btn.dataset.vizSrc, true));
+  });
+  window.addEventListener('resize', () => {
+    if (proViz && proViz.active) proViz.resize();
+    if (musicViz && musicViz.active) musicViz.resize();
+  });
+  applyTopVizMode(localStorage.getItem(TOP_VIZ_STORAGE_KEY) || 'crt');
 
   const bridgeFftBuf = new Uint8Array(128);
   function syncBridgeTelemetry() {
@@ -4605,5 +4693,246 @@
     btnUbDismiss?.addEventListener('click', () => {
       ubBanner?.classList.add('hidden');
     });
+  }
+
+  // =========================================================================
+  // EffeTune C++ SIMD WASM DSP エンジン UI 連携
+  // =========================================================================
+  function initEffeTuneDspUi() {
+    if (!window.EffeTuneDspEngine || window.__effetuneDsp) return;
+    const et = new window.EffeTuneDspEngine();
+    window.__effetuneDsp = et;
+
+    const etInSel = document.getElementById('et-in-sel');
+    const etOutSel = document.getElementById('et-out-sel');
+    const etStatusTxt = document.getElementById('et-status-txt');
+    const btnEtToggle = document.getElementById('btn-et-toggle');
+    const btnEtBypass = document.getElementById('btn-et-bypass');
+    const etPresetsGrid = document.getElementById('et-presets-grid');
+    const chkAutoRoute = document.getElementById('chk-pb-gpu-autoroute');
+
+    async function populateEtDevices() {
+      if (!etInSel || !etOutSel) return;
+      const { inputs, outputs } = await et.listAudioDevices();
+      const fill = (sel, list, prefRe, excludeRe) => {
+        const prev = sel.value;
+        sel.innerHTML = '';
+        for (const d of list) {
+          const opt = document.createElement('option');
+          opt.value = d.deviceId;
+          opt.textContent = d.label || d.deviceId;
+          sel.appendChild(opt);
+        }
+        if (prev && list.some((d) => d.deviceId === prev)) {
+          sel.value = prev;
+        } else if (prefRe) {
+          const hit = list.find((d) => prefRe.test(d.label) && (!excludeRe || !excludeRe.test(d.label)));
+          if (hit) sel.value = hit.deviceId;
+        }
+      };
+      fill(etInSel, inputs, /cable output/i);
+      fill(etOutSel, outputs, /スピーカー.*zg0|speakers.*zg0/i, /cable|voice/i);
+      et.inputDeviceId = etInSel.value;
+      et.outputDeviceId = etOutSel.value;
+    }
+    window.__populateEffeTuneDevices = populateEtDevices;
+    populateEtDevices();
+
+    const etSliders = {
+      bass: { el: document.getElementById('et-sl-bass'), val: document.getElementById('et-val-bass'), fmt: (v) => `${v}%` },
+      exciter: { el: document.getElementById('et-sl-exciter'), val: document.getElementById('et-val-exciter'), fmt: (v) => `${v}%` },
+      tube: { el: document.getElementById('et-sl-tube'), val: document.getElementById('et-val-tube'), fmt: (v) => `${v}%` },
+      reverb: { el: document.getElementById('et-sl-reverb'), val: document.getElementById('et-val-reverb'), fmt: (v) => `${v}%` },
+      crossfeed: { el: document.getElementById('et-sl-crossfeed'), val: document.getElementById('et-val-crossfeed'), fmt: (v) => (v <= -28 ? 'OFF' : `${v} dB`) },
+      volume: { el: document.getElementById('et-sl-volume'), val: document.getElementById('et-val-volume'), fmt: (v) => `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(1)} dB` },
+      pitchShift: { el: document.getElementById('et-sl-pitch'), val: document.getElementById('et-val-pitch'), fmt: (v) => `${v > 0 ? '+' : ''}${v} st` },
+      fineTune: { el: document.getElementById('et-sl-fine'), val: document.getElementById('et-val-fine'), fmt: (v) => `${v > 0 ? '+' : ''}${v} ¢` },
+      swing8: { el: document.getElementById('et-sl-sw8'), val: document.getElementById('et-val-sw8'), fmt: (v) => `${v > 0 ? '+' : ''}${v}%` },
+      swing16: { el: document.getElementById('et-sl-sw16'), val: document.getElementById('et-val-sw16'), fmt: (v) => `${v > 0 ? '+' : ''}${v}%` },
+    };
+
+    const chkMs = document.getElementById('et-chk-modeswap');
+    const chkJi = document.getElementById('et-chk-justint');
+    const chkSw = document.getElementById('et-chk-swing');
+    const chkMetro = document.getElementById('et-chk-metro');
+    const chkHeq = document.getElementById('et-chk-heq');
+    const heqCanvas = document.getElementById('et-heq-canvas');
+
+    function drawHeqCanvas() {
+      if (!heqCanvas) return;
+      const ctx = heqCanvas.getContext('2d');
+      const w = heqCanvas.width;
+      const h = heqCanvas.height;
+      ctx.fillStyle = '#090d14';
+      ctx.fillRect(0, 0, w, h);
+      const midY = h / 2;
+      ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      ctx.lineTo(w, midY);
+      ctx.stroke();
+      const gains = et.params.harmonicGains || new Array(16).fill(0);
+      const bw = w / 16;
+      for (let i = 0; i < 16; i++) {
+        const g = Math.max(-12, Math.min(12, gains[i] || 0));
+        const bh = (g / 12) * (h * 0.42);
+        ctx.fillStyle = g >= 0 ? '#38bdf8' : '#f43f5e';
+        ctx.fillRect(i * bw + 3, g >= 0 ? midY - bh : midY, bw - 6, Math.max(2, Math.abs(bh)));
+        ctx.fillStyle = '#7b8da6';
+        ctx.font = '600 8px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`H${i + 1}`, i * bw + bw / 2, h - 2);
+      }
+    }
+
+    if (heqCanvas) {
+      let heqDragging = false;
+      const updateHeqAt = (e) => {
+        const rect = heqCanvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const idx = Math.max(0, Math.min(15, Math.floor((x / rect.width) * 16)));
+        const db = Math.round(Math.max(-12, Math.min(12, ((0.5 - y / rect.height) / 0.42) * 12)) * 2) / 2;
+        const next = [...et.params.harmonicGains];
+        next[idx] = db;
+        et.setParams({ harmonicGains: next });
+        drawHeqCanvas();
+      };
+      heqCanvas.addEventListener('pointerdown', (e) => { heqDragging = true; heqCanvas.setPointerCapture(e.pointerId); updateHeqAt(e); });
+      heqCanvas.addEventListener('pointermove', (e) => { if (heqDragging) updateHeqAt(e); });
+      heqCanvas.addEventListener('pointerup', () => { heqDragging = false; });
+      heqCanvas.addEventListener('pointercancel', () => { heqDragging = false; });
+      document.getElementById('btn-et-heq-flat')?.addEventListener('click', () => {
+        et.setParams({ harmonicGains: new Array(16).fill(0) });
+        drawHeqCanvas();
+      });
+    }
+
+    function syncEtSliders() {
+      for (const [k, cfg] of Object.entries(etSliders)) {
+        const v = Number(et.params[k] ?? 0);
+        if (cfg.el) cfg.el.value = String(v);
+        if (cfg.val) cfg.val.textContent = cfg.fmt(v);
+      }
+      if (chkMs) chkMs.checked = Boolean(et.params.modeSwapOn);
+      if (chkJi) chkJi.checked = Boolean(et.params.justIntOn);
+      if (chkSw) chkSw.checked = Boolean(et.params.swingOn);
+      if (chkMetro) chkMetro.checked = Boolean(et.params.metronomeClick);
+      if (chkHeq) chkHeq.checked = Boolean(et.params.harmonicEqOn);
+      drawHeqCanvas();
+      if (window.LeijiControls) window.LeijiControls.syncAll();
+    }
+
+    chkMs?.addEventListener('change', () => et.setParams({ modeSwapOn: chkMs.checked }));
+    document.getElementById('et-sel-ms-input')?.addEventListener('change', (e) => et.setParams({ modeSwapInput: e.target.value }));
+    document.getElementById('et-sel-ms-key')?.addEventListener('change', (e) => et.setParams({ modeSwapKey: e.target.value }));
+    document.getElementById('et-sel-ms-minor')?.addEventListener('change', (e) => et.setParams({ modeSwapMinor: e.target.value }));
+    chkJi?.addEventListener('change', () => et.setParams({ justIntOn: chkJi.checked }));
+    document.getElementById('et-sel-ji-mode')?.addEventListener('change', (e) => et.setParams({ justIntMode: e.target.value }));
+    document.getElementById('et-sel-ji-key')?.addEventListener('change', (e) => et.setParams({ justIntKey: e.target.value }));
+    chkSw?.addEventListener('change', () => et.setParams({ swingOn: chkSw.checked }));
+    chkMetro?.addEventListener('change', () => et.setParams({ metronomeClick: chkMetro.checked }));
+    chkHeq?.addEventListener('change', () => et.setParams({ harmonicEqOn: chkHeq.checked }));
+
+    for (const [k, cfg] of Object.entries(etSliders)) {
+      cfg.el?.addEventListener('input', () => {
+        const v = Number(cfg.el.value);
+        if (cfg.val) cfg.val.textContent = cfg.fmt(v);
+        et.setParams({ [k]: v });
+      });
+    }
+
+    (window.EFFETUNE_PRESETS || []).forEach((pr, idx) => {
+      const b = document.createElement('button');
+      b.className = `vfx-variant-btn${idx === 0 ? ' active' : ''}`;
+      b.innerHTML = `<span class="vfx-var-name">${pr.name}</span><span class="vfx-var-sub">${pr.sub}</span>`;
+      b.addEventListener('click', async () => {
+        etPresetsGrid?.querySelectorAll('.vfx-variant-btn').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        et.presetId = pr.id;
+        await et.setParams(pr.params);
+        syncEtSliders();
+        showToast(`EffeTune DSP: 「${pr.name}」を適用`);
+      });
+      etPresetsGrid?.appendChild(b);
+    });
+    syncEtSliders();
+
+    etInSel?.addEventListener('change', async () => {
+      et.inputDeviceId = etInSel.value;
+      if (et.running) await et.start();
+    });
+    etOutSel?.addEventListener('change', () => et.setOutputDevice(etOutSel.value));
+    document.getElementById('btn-et-rescan')?.addEventListener('click', populateEtDevices);
+
+    btnEtBypass?.addEventListener('click', async () => {
+      const next = !et.bypass;
+      await et.setBypass(next);
+      btnEtBypass.textContent = next ? 'Bypass: ON' : 'Bypass: OFF';
+      btnEtBypass.classList.toggle('active', next);
+    });
+
+    btnEtToggle?.addEventListener('click', async () => {
+      if (et.running) {
+        et.stop();
+        btnEtToggle.textContent = 'EffeTune DSP START';
+        btnEtToggle.classList.remove('btn-danger-toggle', 'active');
+        btnEtToggle.classList.add('btn-primary');
+        if (etStatusTxt) {
+          etStatusTxt.textContent = '停止中';
+          etStatusTxt.style.color = 'var(--muted)';
+        }
+        if (chkAutoRoute?.checked && window.zg01?.winAudio) {
+          const r = await window.zg01.winAudio.gpuEqOff();
+          refreshWinAudioSelectors();
+          showToast(r.ok ? `EffeTune DSP 停止＆Windows出力を「${r.restoredTo}」へ戻しました` : 'EffeTune DSP を停止しました');
+        }
+      } else {
+        try {
+          // GPU EQ が動いていたら競合防止で停止
+          if (gpuEqEngine && gpuEqEngine.running) {
+            gpuEqEngine.stop();
+            const bGpu = document.getElementById('btn-gpu-eq-toggle');
+            if (bGpu) {
+              bGpu.textContent = 'マスタリング EQ START';
+              bGpu.classList.remove('btn-danger-toggle', 'active');
+              bGpu.classList.add('btn-primary');
+            }
+          }
+          if (chkAutoRoute?.checked && window.zg01?.winAudio) {
+            await window.zg01.winAudio.gpuEqOn();
+            refreshWinAudioSelectors();
+          }
+          await populateEtDevices();
+          et.inputDeviceId = etInSel?.value || '';
+          et.outputDeviceId = etOutSel?.value || '';
+          if (etStatusTxt) {
+            etStatusTxt.textContent = 'WASM エンジン起動中...';
+            etStatusTxt.style.color = '#fbbf24';
+          }
+          const res = await et.start();
+          btnEtToggle.textContent = 'EffeTune DSP STOP';
+          btnEtToggle.classList.remove('btn-primary');
+          btnEtToggle.classList.add('btn-danger-toggle', 'active');
+          if (etStatusTxt) {
+            etStatusTxt.textContent = `● 稼働中 (EffeTune SIMD WASM · 遅延 ${res.latencyMs}ms)`;
+            etStatusTxt.style.color = '#34d399';
+          }
+          showToast(`EffeTune WASM DSP を起動しました (遅延 ${res.latencyMs}ms)`);
+        } catch (err) {
+          if (etStatusTxt) {
+            etStatusTxt.textContent = `エラー: ${err.message}`;
+            etStatusTxt.style.color = '#f43f5e';
+          }
+          showToast(`EffeTune DSP 起動失敗: ${err.message}`);
+        }
+      }
+    });
+  }
+
+  if (window.EffeTuneDspEngine) {
+    initEffeTuneDspUi();
+  } else {
+    window.addEventListener('effetune-dsp-ready', initEffeTuneDspUi, { once: true });
   }
 })();
