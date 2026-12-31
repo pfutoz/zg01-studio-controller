@@ -29,6 +29,7 @@
     constructor(containerEl, opts = {}) {
       this.container = containerEl;
       this.getStereoSource = opts.getStereoSource || (() => null);
+      this.onResync = opts.onResync || null;
       this.active = false;
       this._rafId = null;
 
@@ -64,6 +65,7 @@
               <div class="pv-legend">
                 <span class="pv-leg-l">● L Ch</span>
                 <span class="pv-leg-r">● R Ch</span>
+                <button type="button" class="btn-mini" id="btn-pv-resync" title="Windows 出力変更後などに波形が止まったら再取得">Re-sync</button>
                 <button type="button" class="btn-mini" id="btn-pv-reset-peak" title="ピークホールド曲線をリセット">Peak Clear</button>
               </div>
             </div>
@@ -100,6 +102,9 @@
         this.peakR.fill(MIN_DB);
         this.lufsMPeak = -60;
         this.lufsSPeak = -60;
+      });
+      this.container.querySelector('#btn-pv-resync')?.addEventListener('click', () => {
+        if (typeof this.onResync === 'function') this.onResync();
       });
     }
 

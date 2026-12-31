@@ -619,6 +619,22 @@ registerProcessor('gpu-mastering-processor', GpuMasteringProcessor);
       }
 
       this.worklet.connect(this.analyser);
+      // プロ・アナライザー連動用：独立ステレオ L / R 解析ノード
+      this.splitter = this.ctx.createChannelSplitter(2);
+      this.analyserL = this.ctx.createAnalyser();
+      this.analyserR = this.ctx.createAnalyser();
+      this.analyserL.fftSize = 4096;
+      this.analyserR.fftSize = 4096;
+      this.analyserL.smoothingTimeConstant = 0.74;
+      this.analyserR.smoothingTimeConstant = 0.74;
+      this.freqL = new Float32Array(this.analyserL.frequencyBinCount);
+      this.freqR = new Float32Array(this.analyserR.frequencyBinCount);
+      this.timeL = new Float32Array(this.analyserL.fftSize);
+      this.timeR = new Float32Array(this.analyserR.fftSize);
+      this.worklet.connect(this.splitter);
+      this.splitter.connect(this.analyserL, 0);
+      this.splitter.connect(this.analyserR, 1);
+
       const dest = this.ctx.createMediaStreamDestination();
       this.worklet.connect(dest);
 
@@ -631,12 +647,17 @@ registerProcessor('gpu-mastering-processor', GpuMasteringProcessor);
       await this.outputAudioEl.play().catch(() => {});
 
       this.running = true;
+      this.active = true;
       this.applyFx();
       return true;
     }
 
     stop() {
       this.running = false;
+      this.active = false;
+      this.splitter = null;
+      this.analyserL = null;
+      this.analyserR = null;
       clearTimeout(this.firUpdateTimer);
       if (this.outputAudioEl) {
         this.outputAudioEl.pause();

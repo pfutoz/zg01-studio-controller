@@ -82,6 +82,7 @@ class EffeTuneDspEngine {
 
     this.running = false;
     this.active = false;
+    this._starting = false;
     this.bypass = false;
     this.inputDeviceId = '';
     this.outputDeviceId = '';
@@ -288,79 +289,92 @@ class EffeTuneDspEngine {
   }
 
   async start() {
+    if (this._starting) return { ok: false, latencyMs: '0.0' };
+    this._starting = true;
     this.stop();
 
-    const constraints = {
-      audio: {
-        deviceId: this.inputDeviceId ? { exact: this.inputDeviceId } : undefined,
-        channelCount: 2,
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-      },
-      video: false,
-    };
+    try {
+      const constraints = {
+        audio: {
+          deviceId: this.inputDeviceId ? { exact: this.inputDeviceId } : undefined,
+          channelCount: 2,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+        video: false,
+      };
 
-    this.stream = await navigator.mediaDevices.getUserMedia(constraints);
-    this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
-    await this.ctx.resume();
+      this.stream = await navigator.mediaDevices.getUserMedia(constraints);
 
-    this.source = this.ctx.createMediaStreamSource(this.stream);
-    this.etNode = await EffeTuneNode.create(this.ctx, this._buildChainDocument(), {
-      channels: 2,
-      seed: 0,
-      variant: 'auto',
-    });
-    this._bindTelemetry(this.etNode);
-    this.latencySamples = this.etNode.latencySamples || 0;
-
-    // ステレオ L / R 解析ノード（プロ・アナライザー連動用）
-    this.splitter = this.ctx.createChannelSplitter(2);
-    this.analyserL = this.ctx.createAnalyser();
-    this.analyserR = this.ctx.createAnalyser();
-    this.analyserL.fftSize = 4096;
-    this.analyserR.fftSize = 4096;
-    this.analyserL.smoothingTimeConstant = 0.74;
-    this.analyserR.smoothingTimeConstant = 0.74;
-    this.freqL = new Float32Array(this.analyserL.frequencyBinCount);
-    this.freqR = new Float32Array(this.analyserR.frequencyBinCount);
-    this.timeL = new Float32Array(this.analyserL.fftSize);
-    this.timeR = new Float32Array(this.analyserR.fftSize);
-
-    this.dest = this.ctx.createMediaStreamDestination();
-    this.source.connect(this.etNode);
-    this.etNode.connect(this.dest);
-    this.etNode.connect(this.splitter);
-    this.splitter.connect(this.analyserL, 0);
-    this.splitter.connect(this.analyserR, 1);
-
-    this.audioEl = new Audio();
-    this.audioEl.srcObject = this.dest.stream;
-    if (this.outputDeviceId && typeof this.audioEl.setSinkId === 'function') {
+      // AudioContext へ直接 sinkId を指定（MediaStreamDestination + <audio> による余分な遅延や
+      // setSinkId 失敗時の CABLE Input フィードバックループを根本防止）
+      const ctxOpts = { sampleRate: 48000, latencyHint: 'interactive' };
+      if (this.outputDeviceId) ctxOpts.sinkId = this.outputDeviceId;
       try {
-        await this.audioEl.setSinkId(this.outputDeviceId);
-      } catch (e) {
-        console.warn('[EffeTuneDsp] setSinkId failed:', e);
+        this.ctx = new AudioContext(ctxOpts);
+      } catch (_) {
+        this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+        if (this.outputDeviceId && typeof this.ctx.setSinkId === 'function') {
+          await this.ctx.setSinkId(this.outputDeviceId);
+        } else if (this.outputDeviceId) {
+          throw new Error('出力デバイス (sinkId) の設定に失敗しました（ループ防止のため起動を中止）');
+        }
       }
-    }
-    await this.audioEl.play();
+      await this.ctx.resume();
 
-    this.running = true;
-    this.active = true;
-    return { ok: true, latencyMs: (this.latencySamples / 48).toFixed(1) };
+      this.source = this.ctx.createMediaStreamSource(this.stream);
+      this.etNode = await EffeTuneNode.create(this.ctx, this._buildChainDocument(), {
+        channels: 2,
+        seed: 0,
+        variant: 'auto',
+      });
+      this._bindTelemetry(this.etNode);
+      this.latencySamples = this.etNode.latencySamples || 0;
+
+      // ステレオ L / R 解析ノード（プロ・アナライザー連動用）
+      this.splitter = this.ctx.createChannelSplitter(2);
+      this.analyserL = this.ctx.createAnalyser();
+      this.analyserR = this.ctx.createAnalyser();
+      this.analyserL.fftSize = 4096;
+      this.analyserR.fftSize = 4096;
+      this.analyserL.smoothingTimeConstant = 0.74;
+      this.analyserR.smoothingTimeConstant = 0.74;
+      this.freqL = new Float32Array(this.analyserL.frequencyBinCount);
+      this.freqR = new Float32Array(this.analyserR.frequencyBinCount);
+      this.timeL = new Float32Array(this.analyserL.fftSize);
+      this.timeR = new Float32Array(this.analyserR.fftSize);
+
+      this.source.connect(this.etNode);
+      this.etNode.connect(this.ctx.destination);
+      this.etNode.connect(this.splitter);
+      this.splitter.connect(this.analyserL, 0);
+      this.splitter.connect(this.analyserR, 1);
+
+      this.running = true;
+      this.active = true;
+      return { ok: true, latencyMs: (this.latencySamples / 48).toFixed(1) };
+    } catch (err) {
+      this.stop();
+      throw err;
+    } finally {
+      this._starting = false;
+    }
   }
 
   async setOutputDevice(deviceId) {
     this.outputDeviceId = deviceId || '';
-    if (this.audioEl && this.outputDeviceId && typeof this.audioEl.setSinkId === 'function') {
+    if (this.ctx && this.outputDeviceId && typeof this.ctx.setSinkId === 'function') {
       try {
-        await this.audioEl.setSinkId(this.outputDeviceId);
-      } catch (_) {}
+        await this.ctx.setSinkId(this.outputDeviceId);
+      } catch (e) {
+        console.warn('[EffeTuneDsp] ctx.setSinkId failed:', e);
+      }
     }
   }
 
   async _rebuildNodeInPlace() {
-    if (!this.running || !this.ctx || !this.source || !this.dest) return;
+    if (!this.running || !this.ctx || !this.source) return;
     const oldNode = this.etNode;
     const newNode = await EffeTuneNode.create(this.ctx, this._buildChainDocument(), {
       channels: 2,
@@ -370,7 +384,7 @@ class EffeTuneDspEngine {
     this._bindTelemetry(newNode);
     this.source.disconnect();
     this.source.connect(newNode);
-    newNode.connect(this.dest);
+    newNode.connect(this.ctx.destination);
     if (this.splitter) newNode.connect(this.splitter);
     if (oldNode) {
       try { oldNode.disconnect(); } catch (_) {}

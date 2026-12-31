@@ -4098,9 +4098,31 @@
 
   const proViz = (proVizContainer && window.ProMasteringVisualizer)
     ? new window.ProMasteringVisualizer(proVizContainer, {
-        getStereoSource: () => (window.__effetuneDsp?.running ? window.__effetuneDsp : analyzer?.playback) || null,
+        getStereoSource: () => (
+          window.__effetuneDsp?.running
+            ? window.__effetuneDsp
+            : (gpuEqEngine?.running ? gpuEqEngine : analyzer?.playback)
+        ) || null,
+        onResync: async () => {
+          try {
+            analyzer.stopPlayback();
+            await analyzer.startPlayback();
+            showToast('ビジュアライザーの音声入力を再取得しました');
+          } catch (e) {
+            showToast(`再取得エラー: ${e.message}`);
+          }
+        },
       })
     : null;
+
+  function resyncPlaybackLoopbackSoon() {
+    if (!analyzer?.playback?.active) return;
+    clearTimeout(resyncPlaybackLoopbackSoon._t);
+    resyncPlaybackLoopbackSoon._t = setTimeout(() => {
+      analyzer.stopPlayback();
+      analyzer.startPlayback().catch(() => {});
+    }, 350);
+  }
 
   const musicViz = (musicVizContainer && window.MusicAiVisualizer)
     ? new window.MusicAiVisualizer(musicVizContainer, {
@@ -4368,9 +4390,10 @@
     const on = enabled !== false;
     document.body.classList.toggle('hide-live-spectrum', !on);
     if (chkSetLiveSpectrum) chkSetLiveSpectrum.checked = on;
+    const topNeedsPlayback = Boolean(proViz?.active || musicViz?.active);
     if (on && !analyzer.playback.active) {
       togglePlaybackFft(true);
-    } else if (!on && analyzer.playback.active) {
+    } else if (!on && !topNeedsPlayback && analyzer.playback.active) {
       togglePlaybackFft(true);
     }
   }
@@ -4848,6 +4871,7 @@
     });
 
     btnEtToggle?.addEventListener('click', async () => {
+      if (btnEtToggle.disabled) return;
       if (et.running) {
         et.stop();
         btnEtToggle.textContent = 'EffeTune DSP START';
@@ -4860,11 +4884,12 @@
         if (chkAutoRoute?.checked && window.zg01?.winAudio) {
           const r = await window.zg01.winAudio.gpuEqOff();
           refreshWinAudioSelectors();
+          resyncPlaybackLoopbackSoon();
           showToast(r.ok ? `EffeTune DSP 停止＆Windows出力を「${r.restoredTo}」へ戻しました` : 'EffeTune DSP を停止しました');
         }
       } else {
+        btnEtToggle.disabled = true;
         try {
-          // GPU EQ が動いていたら競合防止で停止
           if (gpuEqEngine && gpuEqEngine.running) {
             gpuEqEngine.stop();
             const bGpu = document.getElementById('btn-gpu-eq-toggle');
@@ -4900,6 +4925,8 @@
             etStatusTxt.style.color = '#f43f5e';
           }
           showToast(`EffeTune DSP 起動失敗: ${err.message}`);
+        } finally {
+          btnEtToggle.disabled = false;
         }
       }
     });
